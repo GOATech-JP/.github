@@ -1,15 +1,89 @@
 name: "Issue"
-description: "Issueを作成します"
-title: ""
+description: "WBSに紐づく親Issue、または親Issue配下の子Issueを作成します"
 labels: []
 assignees: []
 
 body:
-  - type: textarea
-    id: issue_description
+  - type: markdown
     attributes:
-      label: "内容"
-      description: "対応内容を記載してください。"
-      placeholder: "対応内容を入力してください。"
+      value: |
+        ## Issue作成ルール
+
+        ### 親Issue
+        `【WBS番号】内容`
+
+        例：
+        `【7.3.1】予約一覧画面を実装する`
+
+        ### 子Issue
+        `#親Issue番号 内容`
+
+        例：
+        `#123 予約一覧取得APIを実装する`
+
+  - type: dropdown
+    id: issue_type
+    attributes:
+      label: "Issue区分"
+      options:
+        - "親Issue"
+        - "子Issue"
     validations:
       required: true
+
+  - type: input
+    id: relation
+    attributes:
+      label: "WBS番号 / 親Issue番号"
+      description: "親Issueの場合はWBS番号、子Issueの場合は親Issue番号を入力してください。"
+      placeholder: "例：7.3.1 または #123"
+    validations:
+      required: true
+
+  - type: textarea
+    id: purpose
+    attributes:
+      label: "目的・背景"
+      description: "このIssueを実施する目的や背景を記載してください。"
+    validations:
+      required: true
+
+  - type: textarea
+    id: tasks
+    attributes:
+      label: "対応内容"
+      description: "実施する内容を記載してください。"
+      placeholder: |
+        - [ ] 対応内容1
+        - [ ] 対応内容2
+    validations:
+      required: true
+
+  - type: textarea
+    id: completion
+    attributes:
+      label: "完了条件"
+      description: "IssueをCloseできる条件を記載してください。"
+      placeholder: |
+        - [ ] 必要な対応が完了している
+        - [ ] 動作確認が完了している
+    validations:
+      required: true
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: "補足"
+      description: "関連情報や注意事項があれば記載してください。"
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: "確認事項"
+      options:
+        - label: "タイトルが命名規則に従っている"
+          required: true
+        - label: "同一内容のIssueが存在しないことを確認した"
+          required: true
+        - label: "Secret、個人情報、顧客情報を記載していない"
+          required: true
