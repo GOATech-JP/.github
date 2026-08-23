@@ -1,18 +1,17 @@
 name: "Sub-issue"
 description: "親Issueに紐づくSub-issueを作成します"
-title: "#親Issue番号 "
+title: "#親Issue番号："
 
 body:
   - type: markdown
     attributes:
       value: |
         ### タイトル
-        `#親Issue番号 内容`
+        `#親Issue番号：内容`
 
         例：
-        - `#123 FEを実装する`
-        - `#123 APIを実装する`
-        - `#123 単体テストを実施する`
+        - `#123：FE設計レビュー（上田）`
+        - `#123：A-AU-xxx実装`
 
         作成後、対象の親IssueのSub-issueとして紐付けてください。
 
