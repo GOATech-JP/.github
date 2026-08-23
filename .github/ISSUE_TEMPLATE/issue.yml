@@ -1,0 +1,116 @@
+name: Issue
+description: WBSに紐づく親Issue、または親Issue配下の子Issueを作成します
+title: ""
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## Issue作成ルール
+
+        Issueは「親Issue」または「子Issue」として作成してください。
+
+        ### 親Issue
+        WBSに対応する単位で作成します。
+
+        タイトル形式：
+
+        `【WBS番号】内容`
+
+        例：
+
+        `【6.3.1】ログイン機能を実装する`
+
+        ### 子Issue
+        親Issueを実作業単位に分解して作成します。
+
+        タイトル形式：
+
+        `#親Issue番号 内容`
+
+        例：
+
+        `#123 ログインAPIを実装する`
+
+  - type: dropdown
+    id: issue_type
+    attributes:
+      label: Issue区分
+      description: 親Issueまたは子Issueを選択してください。
+      options:
+        - 親Issue
+        - 子Issue
+    validations:
+      required: true
+
+  - type: input
+    id: relation
+    attributes:
+      label: WBS番号 / 親Issue番号
+      description: |
+        親Issueの場合はWBS番号、
+        子Issueの場合は親Issue番号を入力してください。
+      placeholder: "例：6.3.1 または #123"
+    validations:
+      required: true
+
+  - type: textarea
+    id: purpose
+    attributes:
+      label: 目的・背景
+      description: このIssueを実施する目的や背景を記載してください。
+      placeholder: |
+        この対応が必要となった背景や目的を記載してください。
+    validations:
+      required: true
+
+  - type: textarea
+    id: tasks
+    attributes:
+      label: 対応内容
+      description: このIssueで実施する内容を記載してください。
+      placeholder: |
+        - [ ] 対応内容1
+        - [ ] 対応内容2
+        - [ ] 対応内容3
+    validations:
+      required: true
+
+  - type: textarea
+    id: completion
+    attributes:
+      label: 完了条件
+      description: このIssueをCloseできる条件を記載してください。
+      placeholder: |
+        - [ ] 必要な対応が完了している
+        - [ ] 動作確認が完了している
+        - [ ] 必要なドキュメントが更新されている
+    validations:
+      required: true
+
+  - type: textarea
+    id: related
+    attributes:
+      label: 関連情報
+      description: 関連するIssue、要件、設計、PR等があれば記載してください。
+      placeholder: |
+        - 関連Issue：#123
+        - 機能要件：BK-05
+        - 画面ID：S-BK-001
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: 補足
+      description: その他、注意事項や参考情報があれば記載してください。
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 確認事項
+      options:
+        - label: タイトルが命名規則に従っている
+          required: true
+        - label: 同一内容のIssueが存在しないことを確認した
+          required: true
+        - label: Secret、個人情報、顧客情報を記載していない
+          required: true
