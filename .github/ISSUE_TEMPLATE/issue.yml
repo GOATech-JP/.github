@@ -1,12 +1,15 @@
 name: "Issue"
 description: "Issueを作成します"
 title: ""
+labels: []
+assignees: []
 
 body:
   - type: textarea
-    id: content
+    id: issue_description
     attributes:
       label: "内容"
       description: "対応内容を記載してください。"
+      placeholder: "対応内容を入力してください。"
     validations:
       required: true
