@@ -1,0 +1,41 @@
+name: "Sub-issue"
+description: "親Issueに紐づくSub-issueを作成します"
+title: "#親Issue番号 "
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### タイトル
+        `#親Issue番号 内容`
+
+        例：
+        - `#123 FEを実装する`
+        - `#123 APIを実装する`
+        - `#123 単体テストを実施する`
+
+        作成後、対象の親IssueのSub-issueとして紐付けてください。
+
+  - type: textarea
+    id: content
+    attributes:
+      label: "対応内容"
+      description: "このSub-issueで対応する内容を記載してください。"
+      placeholder: |
+        - 対応内容1
+        - 対応内容2
+
+  - type: textarea
+    id: related
+    attributes:
+      label: "関連情報"
+      description: "関連するIssue、ドキュメント、要件No.、画面ID、URL等があれば記載してください。"
+      placeholder: |
+        - 機能要件：BK-05
+        - 画面ID：S-BK-001
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: "補足"
+      description: "その他の補足事項があれば記載してください。"

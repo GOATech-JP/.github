@@ -1,89 +1,39 @@
 name: "Issue"
-description: "WBSに紐づく親Issue、または親Issue配下の子Issueを作成します"
-labels: []
-assignees: []
+description: "WBSに紐づくIssueを作成します"
+title: "【WBS番号】種別："
 
 body:
   - type: markdown
     attributes:
       value: |
-        ## Issue作成ルール
-
-        ### 親Issue
-        `【WBS番号】内容`
+        ### タイトル
+        `【WBS番号】種別：内容`
 
         例：
-        `【7.3.1】予約一覧画面を実装する`
-
-        ### 子Issue
-        `#親Issue番号 内容`
-
-        例：
-        `#123 予約一覧取得APIを実装する`
-
-  - type: dropdown
-    id: issue_type
-    attributes:
-      label: "Issue区分"
-      options:
-        - "親Issue"
-        - "子Issue"
-    validations:
-      required: true
-
-  - type: input
-    id: relation
-    attributes:
-      label: "WBS番号 / 親Issue番号"
-      description: "親Issueの場合はWBS番号、子Issueの場合は親Issue番号を入力してください。"
-      placeholder: "例：7.3.1 または #123"
-    validations:
-      required: true
+        - `【1-3-2】Feature：技術選定を実施する`
+        - `【1-5-4】Bug：予約登録時のエラーを修正する`
 
   - type: textarea
-    id: purpose
-    attributes:
-      label: "目的・背景"
-      description: "このIssueを実施する目的や背景を記載してください。"
-    validations:
-      required: true
-
-  - type: textarea
-    id: tasks
+    id: content
     attributes:
       label: "対応内容"
-      description: "実施する内容を記載してください。"
+      description: "このIssueで対応する内容を記載してください。"
       placeholder: |
-        - [ ] 対応内容1
-        - [ ] 対応内容2
-    validations:
-      required: true
+        - 対応内容1
+        - 対応内容2
 
   - type: textarea
-    id: completion
+    id: related
     attributes:
-      label: "完了条件"
-      description: "IssueをCloseできる条件を記載してください。"
+      label: "関連情報"
+      description: "関連するIssue、ドキュメント、要件No.、画面ID、URL等があれば記載してください。"
       placeholder: |
-        - [ ] 必要な対応が完了している
-        - [ ] 動作確認が完了している
-    validations:
-      required: true
+        - 関連Issue：#123
+        - 機能要件：BK-05
+        - 画面ID：S-BK-001
 
   - type: textarea
     id: additional
     attributes:
       label: "補足"
-      description: "関連情報や注意事項があれば記載してください。"
-
-  - type: checkboxes
-    id: checks
-    attributes:
-      label: "確認事項"
-      options:
-        - label: "タイトルが命名規則に従っている"
-          required: true
-        - label: "同一内容のIssueが存在しないことを確認した"
-          required: true
-        - label: "Secret、個人情報、顧客情報を記載していない"
-          required: true
+      description: "その他の補足事項があれば記載してください。"
