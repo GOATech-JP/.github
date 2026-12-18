@@ -1,0 +1,6 @@
+{
+  "name": "Branch Governance",
+  "description": "GOATech-JP共通のブランチ管理ルール（統合ブランチへのレビュアー指定、staging/mainへの直接Push、Force Push、統合ブランチの削除）の違反を検知します。",
+  "iconName": "shield",
+  "categories": ["Continuous integration"]
+}

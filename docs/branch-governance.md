@@ -1,0 +1,162 @@
+# ブランチ管理ルール
+
+GOATech-JP Organization 共通のブランチ管理ルールです。
+適用方法は [repository-setup.md](repository-setup.md) を参照してください。
+
+## 1. ルール一覧
+
+統合ブランチは `develop` / `staging` / `main` の3つです。
+PR に関するルールは、マージ先（base branch）が統合ブランチの場合に適用します。
+
+| ルール | develop | staging | main | その他 |
+|---|---|---|---|---|
+| ブランチ削除 | 禁止 | 禁止 | 禁止 | 許可 |
+| 直接Push | 許可 | 禁止 | 禁止 | 許可 |
+| Force Push | 禁止 | 禁止 | 禁止 | 制限なし |
+| PR作成時のレビュアー指定 | 1人以上 | 1人以上 | 1人以上 | 任意 |
+| PR経由での変更 | 任意 | 必須 | 必須 | 任意 |
+
+補足:
+
+- レビュアー1人以上の指定を必須とします。Approve の必須化は現時点では要求しません。
+- `develop` への変更は PR に限定しません（直接Push可）。
+- 統合ブランチの新規作成は不要です。ブランチのマージ元の制限は対象外です。
+
+## 2. 各ルールの目的
+
+| ルール | 目的 |
+|---|---|
+| 統合ブランチの削除禁止 | 統合ブランチの消失による作業・履歴の喪失を防ぐ |
+| staging / main への直接Push禁止 | 本番相当のブランチへの未レビューの変更を防ぐ |
+| Force Push 禁止 | 共有ブランチの履歴書き換えによる他者の作業の消失を防ぐ |
+| レビュアー1人以上 | 統合ブランチへの変更に、少なくとも1人の確認者を割り当てる |
+| staging / main は PR 経由 | マージ前のレビュー機会を確保する |
+
+## 3. 強制制御と違反検知の違い
+
+GitHub Free プランでは、Private リポジトリにブランチ保護（Branch protection / Rulesets）を適用できません。
+そのため、本ルールは次の2つの仕組みで運用します。
+
+| 仕組み | 役割 | 防げるもの | 防げないもの |
+|---|---|---|---|
+| Git Hooks（`pre-push`） | ローカルでの禁止操作を事前に拒否する | 導入済み環境での直接Push・削除・非Fast-forward | `--no-verify`、Hook 未導入環境、Web/API 経由の操作 |
+| GitHub Actions（違反検知） | 違反が発生したことを検知し、チェックを失敗させる | Hook を迂回した操作も含め、違反の発生を可視化 | 操作そのものの防止（違反後に検知する） |
+
+**Actions は「防止」ではなく「検知」です。** 違反した Push やマージは実行されてしまい、
+Actions は失敗（赤）として違反を報告します。自動 Revert、ブランチの自動復元、PR の自動クローズは行いません。
+違反の是正は人が判断して行います。
+
+## 4. 共通 GitHub Actions の判定仕様
+
+呼び出し元は `workflow-templates/branch-governance.yml`、判定本体は `.github/workflows/reusable-branch-governance.yml` と `scripts/branch-governance/check.py` です。
+
+| No. | 検知内容 | 対象 | イベント | 判定方法 |
+|---|---|---|---|---|
+| 1 | PR作成時のレビュアー未指定 | develop / staging / main 宛て | `pull_request` | 最新の `requested_reviewers` / `requested_teams` と、作成者以外のレビュー履歴を API で取得 |
+| 2 | レビュアー指定解除後の未指定 | 同上 | `pull_request`（`review_request_removed`） | 同上 |
+| 3 | PRを経由しない直接Push | staging / main | `push` | Push 対象の各コミットが「マージ先が同じブランチのマージ済みPR」に紐づくか確認 |
+| 4 | ブランチ削除 | develop / staging / main | `delete` | 統合ブランチの削除イベントを検知 |
+| 5 | Force Push | develop / staging / main | `push` | ペイロードの `forced` フラグ |
+
+判定の要点:
+
+- **レビュー提出済みは違反としない。** GitHub はレビュー提出後にそのレビュアーを `requested_reviewers` から外すため、レビュー履歴（作成者以外）でも充足とみなします。
+- **レビュアーの指定と Approve は区別する。** 必須なのは指定（または提出済みのレビュー）であり、Approve 必須ではありません。
+- **Merge Commit / Squash Merge / Rebase Merge のいずれも正規の PR 経由として扱う。** 判定はコミットに紐づくマージ済み PR の有無で行います（マージ方式には依存しません）。
+- **判定不能は違反にしない。** PR 経由のコミットと非経由のコミットが混在する場合は警告（warning）のみとし、誤検知を避けます。
+- **API 取得の失敗は「判定不能」として失敗させる。** 違反ではありませんが、チェックを完了できなかったことを示すため赤にします。再実行で解消することが多いです。
+- **削除は `delete` イベントで判定する。** `push` の削除イベントは二重報告を避けるため無視します。`delete` イベントはデフォルトブランチ上のワークフローでのみ起動するため、呼び出し元の定義はデフォルトブランチに必要です。
+- **違反時の表示:** Actions の Annotation（対象リポジトリ・ブランチ・操作・理由）と Job Summary に出力します。
+
+## 5. Git Hooks（pre-push）の判定仕様
+
+`hooks/pre-push` は git が標準入力で渡す「リモートの ref 名と SHA」で判定します。
+チェックアウト中のローカルブランチ名では判定しません。そのため、refspec 指定や複数 ref の同時 Push も正しく判定されます。
+
+| 操作 | 判定 |
+|---|---|
+| develop への通常Push | 許可 |
+| feature 等（統合ブランチ以外）への Push・削除 | 許可 |
+| staging / main への Push（更新・新規作成） | 拒否 |
+| develop / staging / main の削除 | 拒否 |
+| develop / staging / main への非 Fast-forward Push | 拒否 |
+
+- 複数 ref を同時に Push した場合、1つでも違反があれば Push 全体を中止します。
+- 既存の pre-push フックは削除しません。導入時に `pre-push.local` へ退避し、本フックのチェック通過後に実行します。
+- 導入スクリプト（`scripts/setup-hooks.sh` / `scripts/setup-hooks.ps1`）は再実行可能です。`core.hooksPath` を使う Husky 等の環境では自動導入せず、手順を表示して終了します。
+- Hook は Git の標準機能（`.git/hooks`）のみを使い、Windows（Git for Windows）・macOS・Linux で動作します。Hook 自体はリポジトリに含まれないため、導入は各開発者が行います。
+
+## 6. GitHub Free プランの制約
+
+- Private リポジトリでは Branch protection / Rulesets による強制制御が使えません。
+- 必須ステータスチェック（Required status checks）として Actions を設定できないため、違反があってもマージ自体は止まりません。
+- Actions の失敗では Push・マージを物理的に禁止できません。違反は検知と報告にとどまります。
+- Hook は各開発者のローカル環境に依存します。`--no-verify` や Hook 未導入の環境は防止できません。
+- GitHub の Web 画面・API からの操作は、Hook では防止できません。
+
+## 7. 将来の Rulesets 移行方針
+
+GitHub Team 等のプランに移行した場合、Rulesets で同等の制御を行えます。今回は設定を変更せず、方針のみを記載します。
+
+### develop
+
+- Restrict deletions
+- Block force pushes
+- 直接Push は許可（Restrict pushes を有効にしない）
+
+### staging / main
+
+- Restrict deletions
+- Block force pushes
+- Require a pull request before merging（Require approvals は有効にしない。レビュアー指定とApproveは別の要件のため）
+
+### 併用について
+
+- 公開（Public）リポジトリでは、リポジトリ単位の Rulesets を利用できる場合があります。
+  Organization 単位の Rulesets とリポジトリ単位の Rulesets は併用されるため、
+  同じ対象ブランチに矛盾する設定を置かないでください（利用可否はプランごとに GitHub の現行仕様を確認してください）。
+- Rulesets へ移行しても、Actions の違反検知（レビュアー指定の確認など）は補完として残せます。
+- Rulesets に移行した後も、Hook は「PR 経由ではない変更」を早く気づく手段として有効です。
+
+## 8. メンテナンス手順
+
+### ルールを変更する場合
+
+1. 本ドキュメントの表（§1）と [CONTRIBUTING.md](../CONTRIBUTING.md) を先に更新する。
+2. `scripts/branch-governance/check.py` の定数（`INTEGRATION_BRANCHES` / `DIRECT_PUSH_FORBIDDEN`）と `hooks/pre-push` の定数（`INTEGRATION_BRANCHES` / `DIRECT_PUSH_FORBIDDEN`）を同じ内容に揃える。
+3. テストを実行する（§9）。
+4. PR を作成し、レビューを受けて統合する（本リポジトリも統合ブランチ宛てのルールに従う）。
+
+### Reusable Workflow を更新する場合
+
+- 呼び出し元は `@main` を参照しているため、`main` へのマージが即座に全リポジトリへ反映されます。
+- 影響が大きい変更は、テスト用リポジトリで動作確認してから統合してください。
+- 参照を固定したい場合は、呼び出し元の `uses:` をタグまたはコミット SHA に変更します（セキュリティ上の利点: 上流変更の影響を受けない / 欠点: 各リポジトリの更新作業が必要）。
+  現時点では一元管理を優先して `@main` としています。
+
+### Git Hooks を更新する場合
+
+- 各開発者は `scripts/setup-hooks.*` を再実行すると、ルール管理下のフックのみ最新版に更新されます（再実行は安全）。
+- 更新を周知してください。古い Hook は更新されるまで古い判定を続けます。
+
+### GitHub Team へ移行する場合
+
+1. プランを変更する（課金・権限変更は管理者が実施）。
+2. §7 の方針に従い、対象リポジトリに Rulesets を設定する（Organization 単位またはリポジトリ単位）。
+3. Actions の違反検知は補完として残すか、Required status check に設定して必須化する。
+4. Hook は引き続き併用する。
+
+## 9. テスト
+
+ローカルで実行できるテストは次のとおりです。
+
+```sh
+# 判定ロジック（GitHub API はフェイク）
+python -m unittest discover -s tests/branch-governance -v
+
+# pre-push フック（一時的なローカルGitリポジトリで実行。本番リモートには接続しない）
+sh tests/branch-governance/test_pre_push.sh
+```
+
+GitHub Actions 上の動作（実際の PR・Push・削除イベント）は、テスト用リポジトリで確認してください。
+本番の統合ブランチを削除したり、禁止操作を本番リポジトリで実行したりしないでください。

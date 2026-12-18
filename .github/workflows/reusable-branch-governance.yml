@@ -1,0 +1,43 @@
+# GOATech-JP 共通ブランチ管理ルールのチェック（Reusable Workflow）
+#
+# 呼び出し元: 各リポジトリの branch-governance.yml（workflow-templates/ 参照）
+# 判定内容: 統合ブランチ宛てPRのレビュアー指定、staging/main への直接Push、
+#           統合ブランチのForce Push、統合ブランチの削除
+#
+# セキュリティ方針:
+#   - 呼び出し元リポジトリのコードは checkout しない（PRのコードを実行しない）
+#   - 本リポジトリ（GOATech-JP/.github）の判定スクリプトのみを、呼び出し時の SHA で取得する
+#   - 権限は読み取りのみ。違反の検知・失敗通知のみを行い、Push・マージ・ブランチ操作は行わない
+#   - github.event の値はシェルに展開せず、スクリプト側で JSON として読む
+
+name: Branch Governance (reusable)
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Branch governance check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout governance scripts
+        uses: actions/checkout@v4
+        with:
+          repository: GOATech-JP/.github
+          ref: ${{ github.job_workflow_sha }}
+          path: governance
+          sparse-checkout: |
+            scripts/branch-governance
+          persist-credentials: false
+
+      - name: Check branch governance rules
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 governance/scripts/branch-governance/check.py

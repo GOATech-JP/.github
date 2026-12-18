@@ -1,0 +1,26 @@
+# GOATech-JP 共通ブランチ管理ルールのチェック（呼び出し用の最小構成）
+# ルールの実装は GOATech-JP/.github の reusable-branch-governance.yml にあり、ここには重複させない。
+#
+# 参照先: @main（最新の共通ルールを使う）。固定したい場合はタグまたはコミットSHAに変更する。
+# 詳細: docs/repository-setup.md
+
+name: Branch Governance
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited, ready_for_review, review_requested, review_request_removed]
+  push:
+    branches: [develop, staging, main]
+  # 削除イベントはデフォルトブランチ上のワークフローのみ起動する
+  delete:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  governance:
+    uses: GOATech-JP/.github/.github/workflows/reusable-branch-governance.yml@main
+    permissions:
+      contents: read
+      pull-requests: read

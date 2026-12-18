@@ -11,6 +11,22 @@ The following settings are managed centrally in this repository.
 - Pull request template
 - Contribution guidelines
 - Security policy
+- Branch governance (shared branch rules, Git hooks, GitHub Actions checks)
+
+## Documents
+
+- [CONTRIBUTING.md](CONTRIBUTING.md) — 共通の開発規約（ブランチ・PR・違反時の対応）
+- [docs/branch-governance.md](docs/branch-governance.md) — ブランチ管理ルールの詳細、判定仕様、制約、メンテナンス
+- [docs/repository-setup.md](docs/repository-setup.md) — 既存・新規リポジトリへの適用手順と確認方法
+
+## Branch governance
+
+- 統合ブランチ: `develop` / `staging` / `main`
+- Reusable Workflow: [.github/workflows/reusable-branch-governance.yml](.github/workflows/reusable-branch-governance.yml)
+- 呼び出し用テンプレート: [workflow-templates/branch-governance.yml](workflow-templates/branch-governance.yml)
+- Git Hooks（pre-push）: [hooks/pre-push](hooks/pre-push)、導入: [scripts/setup-hooks.ps1](scripts/setup-hooks.ps1) / [scripts/setup-hooks.sh](scripts/setup-hooks.sh)
+
+Workflow Template を配置するだけでは既存リポジトリへは適用されません。手順は [docs/repository-setup.md](docs/repository-setup.md) を参照してください。
 
 ## Structure
 
@@ -19,7 +35,26 @@ The following settings are managed centrally in this repository.
 ├─ profile/
 │  └─ README.md
 ├─ .github/
-│  └─ ISSUE_TEMPLATE/
+│  ├─ ISSUE_TEMPLATE/
+│  └─ workflows/
+│     ├─ reusable-branch-governance.yml
+│     └─ branch-governance.yml
+├─ workflow-templates/
+│  ├─ branch-governance.yml
+│  └─ branch-governance.properties.json
+├─ hooks/
+│  └─ pre-push
+├─ scripts/
+│  ├─ branch-governance/
+│  │  └─ check.py
+│  ├─ setup-hooks.ps1
+│  └─ setup-hooks.sh
+├─ tests/
+│  └─ branch-governance/
+├─ docs/
+│  ├─ branch-governance.md
+│  └─ repository-setup.md
 ├─ PULL_REQUEST_TEMPLATE.md
 ├─ CONTRIBUTING.md
 └─ SECURITY.md
+```

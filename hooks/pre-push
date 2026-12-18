@@ -1,0 +1,136 @@
+#!/bin/sh
+# GOATECH_BRANCH_GOVERNANCE_HOOK v1
+#
+# GOATech-JP 共通ブランチ管理ルール: ローカルの pre-push フック。
+# 対象: develop / staging / main（統合ブランチ）
+#
+# 拒否する操作:
+#   - staging / main への直接Push（新規作成を含む）
+#   - develop / staging / main のリモートブランチ削除
+#   - develop / staging / main への非Fast-forward Push（Force Push）
+# 許可する操作:
+#   - develop への通常Push
+#   - feature 等の統合ブランチ以外へのPush・削除
+#
+# 判定は git が標準入力で渡す「リモートの ref 名」と「SHA」で行う。
+# チェックアウト中のローカルブランチ名では判定しない。
+#
+# 注意: これはローカル環境での防止策であり、--no-verify や Hook の無効化、
+#       GitHub Web / API 経由の操作は防止できない（違反検知は GitHub Actions 側で行う）。
+#
+# 既存の pre-push フックは保護する: 導入時に既存フックは pre-push.local へ退避され、
+# 本フックのチェック通過後に自動で実行される（setup-hooks スクリプト参照）。
+
+INTEGRATION_BRANCHES="develop staging main"
+DIRECT_PUSH_FORBIDDEN="staging main"
+ZERO_SHA_PATTERN='*[!0]*'
+
+is_integration() {
+    case " $INTEGRATION_BRANCHES " in
+        *" $1 "*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+is_direct_push_forbidden() {
+    case " $DIRECT_PUSH_FORBIDDEN " in
+        *" $1 "*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+# 40桁（SHA-1）でも64桁（SHA-256）でも、全桁0なら「存在しない」を表す
+is_zero_sha() {
+    case "$1" in
+        $ZERO_SHA_PATTERN) return 1 ;;
+        *) return 0 ;;
+    esac
+}
+
+STDIN_FILE=$(mktemp 2>/dev/null || mktemp -t pre-push)
+if [ -z "$STDIN_FILE" ]; then
+    echo "pre-push: 一時ファイルを作成できませんでした。" >&2
+    exit 1
+fi
+trap 'rm -f "$STDIN_FILE"' EXIT INT TERM
+cat > "$STDIN_FILE"
+
+HOOK_DIR=$(dirname "$0")
+VIOLATIONS=""
+
+add_violation() {
+    # $1: ref 名  $2: 操作  $3: 理由  $4: 推奨される操作
+    VIOLATIONS="${VIOLATIONS}
+  [拒否] refs/heads/$1 / $2
+     理由: $3
+     対応: $4
+"
+}
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+    [ -z "$remote_ref" ] && continue
+    case "$remote_ref" in
+        refs/heads/*) ;;
+        *) continue ;;  # タグ等は対象外
+    esac
+    branch=${remote_ref#refs/heads/}
+    is_integration "$branch" || continue  # feature 等の統合ブランチ以外は許可
+
+    if is_zero_sha "$local_sha"; then
+        add_violation "$branch" "ブランチ削除" \
+            "統合ブランチ（$branch）のリモート削除は禁止です。" \
+            "ブランチを削除しないでください。削除が必要な場合は管理者に確認してください。"
+        continue
+    fi
+
+    if is_zero_sha "$remote_sha"; then
+        # 新規作成（リモートに存在しない）
+        if is_direct_push_forbidden "$branch"; then
+            add_violation "$branch" "直接Push（新規作成）" \
+                "$branch はPR経由でのみ変更できます。ローカルから作成することはできません。" \
+                "作業は feature ブランチで行い、Pull Request で $branch 宛てにマージしてください。"
+        fi
+        continue
+    fi
+
+    if [ "$local_sha" = "$remote_sha" ]; then
+        continue
+    fi
+
+    if is_direct_push_forbidden "$branch"; then
+        add_violation "$branch" "直接Push" \
+            "$branch への直接Pushは禁止です（変更はPR経由のみ）。" \
+            "変更を feature ブランチへ Push し、Pull Request で $branch 宛てに作成してください。"
+        continue
+    fi
+
+    # develop: 非Fast-forward（Force Push 相当）を禁止
+    if ! git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
+        add_violation "$branch" "非Fast-forward Push（Force Push）" \
+            "$branch への非Fast-forward Pushは禁止です（履歴の書き換えになります）。" \
+            "git pull --rebase 等で最新を取り込み、通常のPushを行ってください。履歴の書き換えが必要な場合は管理者に相談してください。"
+    fi
+done < "$STDIN_FILE"
+
+if [ -n "$VIOLATIONS" ]; then
+    {
+        echo ""
+        echo "================================================================"
+        echo " GOATech 共通ブランチ管理ルール違反のため Push を中止しました"
+        echo "================================================================"
+        printf "%s" "$VIOLATIONS"
+        echo ""
+        echo " ルール詳細: CONTRIBUTING.md / docs/branch-governance.md"
+        echo " ※ この Hook を --no-verify で回避しても、GitHub Actions で違反として検知されます。"
+        echo ""
+    } >&2
+    exit 1
+fi
+
+# 既存フックの退避先があれば、チェック通過後に実行する（標準入力を再供給）
+if [ -f "$HOOK_DIR/pre-push.local" ]; then
+    sh "$HOOK_DIR/pre-push.local" "$@" < "$STDIN_FILE"
+    exit $?
+fi
+
+exit 0
