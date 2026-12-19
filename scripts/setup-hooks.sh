@@ -64,4 +64,4 @@ fi
 cp "$SRC" "$DST"
 chmod +x "$DST"
 echo "pre-push フックを導入しました: $DST"
-echo "確認: 統合ブランチ（develop / staging / main）への直接Pushや削除が拒否されることを確認してください。"
+echo "確認: 統合ブランチ（develop / docs/change-requests / staging / main）への削除や禁止対象への直接Pushが拒否されることを確認してください。"

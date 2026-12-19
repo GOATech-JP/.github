@@ -14,15 +14,15 @@ GOATech-JP Organizationにおける共通の変更ルールを定義します。
 
 ## 統合ブランチ
 
-`develop` / `staging` / `main` を**統合ブランチ**と定義します。
+`develop` / `docs/change-requests` / `staging` / `main` を**統合ブランチ**と定義します。
 
-| ルール | develop | staging | main | その他 |
+| ルール | develop | docs/change-requests | staging | main | その他 |
 |---|---|---|---|---|
-| ブランチ削除 | 禁止 | 禁止 | 禁止 | 許可 |
-| 直接Push | 許可 | 禁止 | 禁止 | 許可 |
-| Force Push | 禁止 | 禁止 | 禁止 | 制限なし |
-| PR作成時のレビュアー指定 | 1人以上 | 1人以上 | 1人以上 | 任意 |
-| PR経由での変更 | 任意 | 必須 | 必須 | 任意 |
+| ブランチ削除 | 禁止 | 禁止 | 禁止 | 禁止 | 許可 |
+| 直接Push | 許可 | 許可 | 禁止 | 禁止 | 許可 |
+| Force Push | 禁止 | 禁止 | 禁止 | 禁止 | 制限なし |
+| PR作成時のレビュアー指定 | 1人以上 | 1人以上 | 1人以上 | 1人以上 | 任意 |
+| PR経由での変更 | 任意 | 任意 | 必須 | 必須 | 任意 |
 
 - PRに関するルールは、マージ先（base branch）が統合ブランチの場合に適用します。
 - レビュアー1人以上の指定を必須とします。Approve の必須化は現時点では要求しません。
@@ -38,7 +38,7 @@ GOATech-JP Organizationにおける共通の変更ルールを定義します。
 
 ## Pull Request
 
-- 統合ブランチ（`develop` / `staging` / `main`）宛てのPRには、レビュアーを**1人以上指定**してください。
+- 統合ブランチ（`develop` / `docs/change-requests` / `staging` / `main`）宛てのPRには、レビュアーを**1人以上指定**してください。
 - レビュアーは PR 作成時に指定してください。レビュー提出後にレビュアーが一覧から外れても問題ありません（レビュー済みとして扱われます）。
 - PRテンプレートのチェックリストを確認してください。
 - マージ方式（Merge Commit / Squash Merge / Rebase Merge）は問いませんが、`staging` / `main` への変更は必ずPRのマージで行ってください。
@@ -59,11 +59,11 @@ Git Hooks は `--no-verify` で回避できるほか、導入していない環�
 
 | チェック | 対象 |
 |---|---|
-| PR作成・更新時のレビュアー未指定 | develop / staging / main 宛てPR |
-| レビュアー指定解除後の未指定 | develop / staging / main 宛てPR |
+| PR作成・更新時のレビュアー未指定 | develop / docs/change-requests / staging / main 宛てPR |
+| レビュアー指定解除後の未指定 | develop / docs/change-requests / staging / main 宛てPR |
 | PRを経由しない直接Push | staging / main |
-| 統合ブランチの削除 | develop / staging / main |
-| Force Push | develop / staging / main |
+| 統合ブランチの削除 | develop / docs/change-requests / staging / main |
+| Force Push | develop / docs/change-requests / staging / main |
 
 違反はチェックの失敗（赤）として検知されます。**Actions は違反を検知するのみで、Push・マージ・ブランチの取り消しは行いません。**
 違反を検知した場合は、後述の「違反発生時の対応」に従ってください。

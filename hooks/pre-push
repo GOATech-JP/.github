@@ -2,12 +2,12 @@
 # GOATECH_BRANCH_GOVERNANCE_HOOK v1
 #
 # GOATech-JP 共通ブランチ管理ルール: ローカルの pre-push フック。
-# 対象: develop / staging / main（統合ブランチ）
+# 対象: develop / docs/change-requests / staging / main（統合ブランチ）
 #
 # 拒否する操作:
 #   - staging / main への直接Push（新規作成を含む）
-#   - develop / staging / main のリモートブランチ削除
-#   - develop / staging / main への非Fast-forward Push（Force Push）
+#   - develop / docs/change-requests / staging / main のリモートブランチ削除
+#   - develop / docs/change-requests / staging / main への非Fast-forward Push（Force Push）
 # 許可する操作:
 #   - develop への通常Push
 #   - feature 等の統合ブランチ以外へのPush・削除
@@ -21,7 +21,7 @@
 # 既存の pre-push フックは保護する: 導入時に既存フックは pre-push.local へ退避され、
 # 本フックのチェック通過後に自動で実行される（setup-hooks スクリプト参照）。
 
-INTEGRATION_BRANCHES="develop staging main"
+INTEGRATION_BRANCHES="develop docs/change-requests staging main"
 DIRECT_PUSH_FORBIDDEN="staging main"
 ZERO_SHA_PATTERN='*[!0]*'
 

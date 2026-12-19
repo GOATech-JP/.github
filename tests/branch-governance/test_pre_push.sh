@@ -36,6 +36,7 @@ git checkout -q main
 
 # 検証で使う refs（サーバ側の状態を模擬）
 git branch develop "$C2"
+git branch docs/change-requests "$C2"
 git branch staging "$C2"
 git branch feature/x "$C3"
 # main は現在のチェックアウト先（c3）。テストはSHAのみで判定するためこれで十分。
@@ -73,6 +74,7 @@ check "main への直接Push は拒否" 1 "refs/heads/main $C3 refs/heads/main $
 
 echo "== 統合ブランチの削除（検証 No.5, 6, 7）"
 check "develop の削除は拒否" 1 "(delete) $ZERO refs/heads/develop $C2"
+check "docs/change-requests の削除は拒否" 1 "(delete) $ZERO refs/heads/docs/change-requests $C2"
 check "staging の削除は拒否" 1 "(delete) $ZERO refs/heads/staging $C2"
 check "main の削除は拒否" 1 "(delete) $ZERO refs/heads/main $C2"
 

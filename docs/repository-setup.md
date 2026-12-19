@@ -66,7 +66,7 @@ sh <.github のパス>/scripts/setup-hooks.sh
 
 1. GitHub で新規リポジトリを作成する。
 2. 作成時に Workflow Template から **Branch Governance** を選択する（または `.github/workflows/branch-governance.yml` を手動で追加する）。
-3. 統合ブランチ（`develop` / `staging` / `main`）のうち必要なものを作成する。
+3. 統合ブランチ（`develop` / `docs/change-requests` / `staging` / `main`）のうち必要なものを作成する。
    **統合ブランチの新規作成は必須ではありません。** 存在しない統合ブランチを無理に作る必要はありません。
    なお、リモートに存在しないブランチを直接作成する操作（`staging` / `main`）は Hook で拒否されます。
 4. 開発者全員が §1-4 の Hook を導入する。

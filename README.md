@@ -21,7 +21,7 @@ The following settings are managed centrally in this repository.
 
 ## Branch governance
 
-- 統合ブランチ: `develop` / `staging` / `main`
+- 統合ブランチ: `develop` / `docs/change-requests` / `staging` / `main`
 - Reusable Workflow: [.github/workflows/reusable-branch-governance.yml](.github/workflows/reusable-branch-governance.yml)
 - 呼び出し用テンプレート: [workflow-templates/branch-governance.yml](workflow-templates/branch-governance.yml)
 - Git Hooks（pre-push）: [hooks/pre-push](hooks/pre-push)、導入: [scripts/setup-hooks.ps1](scripts/setup-hooks.ps1) / [scripts/setup-hooks.sh](scripts/setup-hooks.sh)

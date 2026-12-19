@@ -5,16 +5,16 @@ GOATech-JP Organization 共通のブランチ管理ルールです。
 
 ## 1. ルール一覧
 
-統合ブランチは `develop` / `staging` / `main` の3つです。
+統合ブランチは `develop` / `docs/change-requests` / `staging` / `main` の4つです。
 PR に関するルールは、マージ先（base branch）が統合ブランチの場合に適用します。
 
-| ルール | develop | staging | main | その他 |
+| ルール | develop | docs/change-requests | staging | main | その他 |
 |---|---|---|---|---|
-| ブランチ削除 | 禁止 | 禁止 | 禁止 | 許可 |
-| 直接Push | 許可 | 禁止 | 禁止 | 許可 |
-| Force Push | 禁止 | 禁止 | 禁止 | 制限なし |
-| PR作成時のレビュアー指定 | 1人以上 | 1人以上 | 1人以上 | 任意 |
-| PR経由での変更 | 任意 | 必須 | 必須 | 任意 |
+| ブランチ削除 | 禁止 | 禁止 | 禁止 | 禁止 | 許可 |
+| 直接Push | 許可 | 許可 | 禁止 | 禁止 | 許可 |
+| Force Push | 禁止 | 禁止 | 禁止 | 禁止 | 制限なし |
+| PR作成時のレビュアー指定 | 1人以上 | 1人以上 | 1人以上 | 1人以上 | 任意 |
+| PR経由での変更 | 任意 | 任意 | 必須 | 必須 | 任意 |
 
 補足:
 
@@ -52,11 +52,11 @@ Actions は失敗（赤）として違反を報告します。自動 Revert、�
 
 | No. | 検知内容 | 対象 | イベント | 判定方法 |
 |---|---|---|---|---|
-| 1 | PR作成時のレビュアー未指定 | develop / staging / main 宛て | `pull_request` | 最新の `requested_reviewers` / `requested_teams` と、作成者以外のレビュー履歴を API で取得 |
+| 1 | PR作成時のレビュアー未指定 | develop / docs/change-requests / staging / main 宛て | `pull_request` | 最新の `requested_reviewers` / `requested_teams` と、作成者以外のレビュー履歴を API で取得 |
 | 2 | レビュアー指定解除後の未指定 | 同上 | `pull_request`（`review_request_removed`） | 同上 |
 | 3 | PRを経由しない直接Push | staging / main | `push` | Push 対象の各コミットが「マージ先が同じブランチのマージ済みPR」に紐づくか確認 |
-| 4 | ブランチ削除 | develop / staging / main | `delete` | 統合ブランチの削除イベントを検知 |
-| 5 | Force Push | develop / staging / main | `push` | ペイロードの `forced` フラグ |
+| 4 | ブランチ削除 | develop / docs/change-requests / staging / main | `delete` | 統合ブランチの削除イベントを検知 |
+| 5 | Force Push | develop / docs/change-requests / staging / main | `push` | ペイロードの `forced` フラグ |
 
 判定の要点:
 
@@ -78,8 +78,8 @@ Actions は失敗（赤）として違反を報告します。自動 Revert、�
 | develop への通常Push | 許可 |
 | feature 等（統合ブランチ以外）への Push・削除 | 許可 |
 | staging / main への Push（更新・新規作成） | 拒否 |
-| develop / staging / main の削除 | 拒否 |
-| develop / staging / main への非 Fast-forward Push | 拒否 |
+| develop / docs/change-requests / staging / main の削除 | 拒否 |
+| develop / docs/change-requests / staging / main への非 Fast-forward Push | 拒否 |
 
 - 複数 ref を同時に Push した場合、1つでも違反があれば Push 全体を中止します。
 - 既存の pre-push フックは削除しません。導入時に `pre-push.local` へ退避し、本フックのチェック通過後に実行します。
