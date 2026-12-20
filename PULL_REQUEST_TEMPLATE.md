@@ -29,4 +29,4 @@
 - [ ] 変更内容を確認した
 - [ ] 必要な動作確認を実施した
 - [ ] 影響範囲を確認した
-- [ ] 統合ブランチ（develop / docs/change-requests / staging / main）宛ての場合、レビュアーを1人以上指定した
+- [ ] 統合ブランチ（develop / change-requests / staging / main）宛ての場合、レビュアーを1人以上指定した

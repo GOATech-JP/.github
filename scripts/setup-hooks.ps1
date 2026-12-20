@@ -66,7 +66,7 @@ try {
 
     Copy-Item -LiteralPath $src -Destination $dst -Force
     Write-Host "pre-push フックを導入しました: $dst"
-    Write-Host "確認: 統合ブランチ（develop / docs/change-requests / staging / main）への削除や禁止対象への直接Pushが拒否されることを確認してください。"
+    Write-Host "確認: 統合ブランチ（develop / change-requests / staging / main）への削除や禁止対象への直接Pushが拒否されることを確認してください。"
 }
 finally {
     Pop-Location

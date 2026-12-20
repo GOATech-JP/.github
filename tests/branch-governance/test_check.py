@@ -114,7 +114,7 @@ class PullRequestReviewerTests(unittest.TestCase):
         self.assertEqual(levels(findings), ["violation"])
 
     def test_staging_and_main_also_require_reviewer(self):
-        for base in ("docs/change-requests", "staging", "main"):
+        for base in ("change-requests", "staging", "main"):
             findings = self.run_pr(pr_detail(base=base), base=base)
             self.assertEqual(levels(findings), ["violation"], base)
 
@@ -219,7 +219,7 @@ class PushTests(unittest.TestCase):
 
 class DeleteTests(unittest.TestCase):
     def test_integration_branch_deletion_is_violation(self):  # 検証 No.5〜7
-        for branch in ("develop", "docs/change-requests", "staging", "main"):
+        for branch in ("develop", "change-requests", "staging", "main"):
             findings = check.check_delete({"ref_type": "branch", "ref": branch})
             self.assertEqual(levels(findings), ["violation"], branch)
 

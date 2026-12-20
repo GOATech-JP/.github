@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
 # 統合ブランチ（PRに関するルールはマージ先がこれらの場合に適用する）
-INTEGRATION_BRANCHES = {"develop", "docs/change-requests", "staging", "main"}
+INTEGRATION_BRANCHES = {"develop", "change-requests", "staging", "main"}
 # 直接Pushを禁止するブランチ（developは直接Push可）
 DIRECT_PUSH_FORBIDDEN = {"staging", "main"}
 # push event の commits 配列は上限があるため、この件数に達した場合は「途中切れ」として扱う

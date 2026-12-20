@@ -7,7 +7,7 @@ on:
   pull_request:
     types: [opened, reopened, synchronize, edited, ready_for_review, review_requested, review_request_removed]
   push:
-    branches: [develop, docs/change-requests, staging, main]
+    branches: [develop, change-requests, staging, main]
   # 削除イベントはデフォルトブランチ上のワークフローのみ起動するため、この定義はデフォルトブランチに必要
   delete:
 
