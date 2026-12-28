@@ -37,6 +37,7 @@ Workflow Template を配置するだけでは既存リポジトリへは適用�
 - 判定スクリプト: [scripts/branch-cleanup/cleanup.py](scripts/branch-cleanup/cleanup.py)
 
 利用前にGitHub標準のAutomatically delete head branchesを無効にしてください。適用手順と有効化前の確認方法は [docs/repository-setup.md](docs/repository-setup.md) を参照してください。
+呼び出しテンプレートは`pull_request_target`のCloseイベントを使いますが、PR側コードはcheckout・実行せず、削除は最新SHAを指定した`--force-with-lease`で行います。
 
 ## Structure
 

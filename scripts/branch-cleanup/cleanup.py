@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Delete a merged PR's source branch only when all safety checks pass."""
 
+import base64
 import html
 import json
 import os
+import re
+import subprocess
 import sys
 import urllib.error
 import urllib.parse
@@ -30,10 +33,17 @@ class Result:
 
 
 class GitHubAPI:
-    def __init__(self, base_url: str, repository: str, token: str) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        repository: str,
+        token: str,
+        git_runner: Any = subprocess.run,
+    ) -> None:
         self.base_url = base_url.rstrip("/")
         self.repository = repository
         self.token = token
+        self.git_runner = git_runner
 
     def request(self, method: str, path: str, params: Optional[Dict[str, Any]] = None) -> Any:
         url = f"{self.base_url}/{path.lstrip('/')}"
@@ -58,14 +68,13 @@ class GitHubAPI:
         except (urllib.error.URLError, TimeoutError, ValueError) as exc:
             raise GitHubAPIError(f"GitHub API request failed: {method} {path}") from exc
 
-    def get_open_pulls(self, repository: str, owner: str, branch: str) -> List[Dict[str, Any]]:
+    def get_open_pulls(self, repository: str) -> List[Dict[str, Any]]:
         pulls: List[Dict[str, Any]] = []
-        head = f"{owner}:{branch}"
         for page in range(1, MAX_PAGES + 1):
             batch = self.request(
                 "GET",
                 f"repos/{repository}/pulls",
-                {"state": "open", "head": head, "per_page": 100, "page": page},
+                {"state": "open", "per_page": 100, "page": page},
             )
             if not isinstance(batch, list):
                 raise GitHubAPIError("GitHub API returned an invalid open pull request list")
@@ -73,6 +82,45 @@ class GitHubAPI:
             if len(batch) < 100:
                 return pulls
         raise GitHubAPIError("Open pull request pagination limit exceeded")
+
+    def delete_branch(self, repository: str, branch: str, expected_sha: str) -> None:
+        if not re.fullmatch(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})", expected_sha):
+            raise GitHubAPIError("Expected branch SHA is invalid")
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
+            raise GitHubAPIError("Repository name is invalid")
+
+        encoded_token = base64.b64encode(f"x-access-token:{self.token}".encode("utf-8")).decode("ascii")
+        env = os.environ.copy()
+        env.pop("GIT_CONFIG_PARAMETERS", None)
+        env["GIT_CONFIG_COUNT"] = "1"
+        env["GIT_CONFIG_KEY_0"] = "http.https://github.com/.extraheader"
+        env["GIT_CONFIG_VALUE_0"] = f"AUTHORIZATION: basic {encoded_token}"
+        env["GIT_TERMINAL_PROMPT"] = "0"
+        command = [
+            "git",
+            "-c",
+            "credential.helper=",
+            "push",
+            "--porcelain",
+            f"--force-with-lease=refs/heads/{branch}:{expected_sha}",
+            f"https://github.com/{repository}.git",
+            f":refs/heads/{branch}",
+        ]
+        try:
+            result = self.git_runner(
+                command,
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=60,
+                env=env,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise GitHubAPIError("Conditional branch deletion could not be executed") from exc
+        if result.returncode != 0:
+            raise GitHubAPIError(
+                f"Conditional branch deletion was rejected (git exit code {result.returncode})"
+            )
 
 
 def skip(repository: str, branch: str, reason: str, number: Optional[int] = None) -> Result:
@@ -83,9 +131,30 @@ def get_branch_sha(api: GitHubAPI, repository: str, branch: str) -> str:
     encoded_branch = urllib.parse.quote(branch, safe="")
     data = api.request("GET", f"repos/{repository}/branches/{encoded_branch}")
     sha = ((data or {}).get("commit") or {}).get("sha") if isinstance(data, dict) else None
-    if not isinstance(sha, str) or not sha:
-        raise GitHubAPIError("GitHub API returned no branch SHA")
+    if not isinstance(sha, str) or not re.fullmatch(
+        r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})", sha
+    ):
+        raise GitHubAPIError("GitHub API returned an invalid branch SHA")
     return sha
+
+
+def branch_used_by_open_pull(open_pulls: List[Dict[str, Any]], repository: str, branch: str, number: int) -> bool:
+    for open_pr in open_pulls:
+        if not isinstance(open_pr, dict):
+            raise GitHubAPIError("GitHub API returned an invalid pull request")
+        head = open_pr.get("head")
+        base = open_pr.get("base")
+        if not isinstance(head, dict) or not isinstance(base, dict):
+            raise GitHubAPIError("GitHub API returned incomplete pull request branch data")
+        head_repo = head.get("repo")
+        head_is_this_repository = (
+            isinstance(head_repo, dict) and head_repo.get("full_name") == repository
+        )
+        if open_pr.get("number") == number:
+            continue
+        if base.get("ref") == branch or (head_is_this_repository and head.get("ref") == branch):
+            return True
+    return False
 
 
 def cleanup(event: Dict[str, Any], api: GitHubAPI, repository: str, dry_run: bool) -> Result:
@@ -122,7 +191,9 @@ def cleanup(event: Dict[str, Any], api: GitHubAPI, repository: str, dry_run: boo
         return result_skip("Source branch is a protected integration branch")
 
     merged_head_sha = head.get("sha")
-    if not isinstance(merged_head_sha, str) or not merged_head_sha:
+    if not isinstance(merged_head_sha, str) or not re.fullmatch(
+        r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})", merged_head_sha
+    ):
         return result_skip("Merged source SHA is unavailable")
 
     try:
@@ -137,21 +208,9 @@ def cleanup(event: Dict[str, Any], api: GitHubAPI, repository: str, dry_run: boo
         if initial_sha != merged_head_sha:
             return result_skip("Source branch has commits newer than the merged PR")
 
-        owner = repository.split("/", 1)[0]
-        open_pulls = api.get_open_pulls(repository, owner, branch)
-        for open_pr in open_pulls:
-            if not isinstance(open_pr, dict):
-                raise GitHubAPIError("GitHub API returned an invalid pull request")
-            open_head = open_pr.get("head") or {}
-            open_head_repo = open_head.get("repo") if isinstance(open_head, dict) else None
-            if (
-                isinstance(open_head, dict)
-                and open_head.get("ref") == branch
-                and isinstance(open_head_repo, dict)
-                and open_head_repo.get("full_name") == repository
-                and open_pr.get("number") != number
-            ):
-                return result_skip("Source branch is used by another open PR")
+        open_pulls = api.get_open_pulls(repository)
+        if branch_used_by_open_pull(open_pulls, repository, branch, number):
+            return result_skip("Source or target branch is used by another open PR")
 
         latest_repo_data = api.request("GET", f"repos/{repository}")
         latest_default_branch = (
@@ -159,6 +218,10 @@ def cleanup(event: Dict[str, Any], api: GitHubAPI, repository: str, dry_run: boo
         )
         if latest_default_branch != default_branch:
             return result_skip("Repository default branch changed during validation")
+
+        latest_open_pulls = api.get_open_pulls(repository)
+        if branch_used_by_open_pull(latest_open_pulls, repository, branch, number):
+            return result_skip("Source or target branch is used by another open PR")
 
         latest_sha = get_branch_sha(api, repository, branch)
         if latest_sha != merged_head_sha:
@@ -170,10 +233,9 @@ def cleanup(event: Dict[str, Any], api: GitHubAPI, repository: str, dry_run: boo
         return Result("dry-run", repository, branch, "削除条件を満たしました（Dry Runのため削除していません）", number)
 
     try:
-        encoded_ref = urllib.parse.quote(f"heads/{branch}", safe="/")
-        api.request("DELETE", f"repos/{repository}/git/refs/{encoded_ref}")
+        api.delete_branch(repository, branch, latest_sha)
     except GitHubAPIError as exc:
-        return Result("failed", repository, branch, f"削除APIが失敗しました: {exc}", number)
+        return Result("failed", repository, branch, f"条件付き削除に失敗しました: {exc}", number)
     return Result("deleted", repository, branch, "すべての条件を確認し、マージ元ブランチを削除しました", number)
 
 

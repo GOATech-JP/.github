@@ -88,6 +88,7 @@ Git Hooks は `--no-verify` で回避できるほか、導入していない環�
 - 適用時はGitHub標準の **Settings → General → Pull Requests → Automatically delete head branches** を無効にします。標準機能はこの共通Workflowの条件を確認しないためです。
 - 最初はDry RunでJob Summaryを確認し、テスト用リポジトリで十分検証した後に削除を有効化してください。詳細は [docs/repository-setup.md](docs/repository-setup.md) を参照してください。
 - Branch Cleanupは`contents: write`を必要とします。既存のBranch Governance Workflowの読み取り専用権限は変更しません。
+- `pull_request_target`を使いますが、未信頼のPRコードを取得・実行しません。削除はマージ後のSHAを指定した`--force-with-lease`で条件付き実行します。
 
 ## 違反発生時の対応
 

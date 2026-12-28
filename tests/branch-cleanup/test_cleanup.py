@@ -2,6 +2,8 @@ import os
 import sys
 import tempfile
 import unittest
+from base64 import b64encode
+from types import SimpleNamespace
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "scripts", "branch-cleanup"))
@@ -47,12 +49,18 @@ class FakeAPI:
         self.calls = []
         self.delete_calls = []
 
-    def get_open_pulls(self, repository, owner, branch):
+    def get_open_pulls(self, repository):
         return self.request(
             "GET",
             f"repos/{repository}/pulls",
-            {"state": "open", "head": f"{owner}:{branch}", "per_page": 100, "page": 1},
+            {"state": "open", "per_page": 100, "page": 1},
         )
+
+    def delete_branch(self, repository, branch, expected_sha):
+        path = f"repos/{repository}/git/refs/heads/{branch}"
+        if ("DELETE", path) in self.failures:
+            raise cleanup.GitHubAPIError("simulated conditional deletion failure")
+        self.delete_calls.append((repository, branch, expected_sha))
 
     def request(self, method, path, params=None):
         self.calls.append((method, path, params))
@@ -66,11 +74,6 @@ class FakeAPI:
             return {"commit": {"sha": self.branch_shas.pop(0)}}
         if method == "GET" and path == f"repos/{REPOSITORY}/pulls":
             return self.open_pulls
-        if method == "GET" and path == f"repos/{REPOSITORY}/pulls":
-            return self.open_pulls
-        if method == "DELETE":
-            self.delete_calls.append(path)
-            return None
         raise AssertionError(f"Unexpected request: {method} {path}")
 
 
@@ -87,7 +90,7 @@ class BranchCleanupTests(unittest.TestCase):
     def test_normal_merged_work_branch_is_deleted(self):
         result, api = self.run_cleanup()
         self.assertEqual(result.status, "deleted")
-        self.assertEqual(api.delete_calls, [f"repos/{REPOSITORY}/git/refs/heads/feature/task"])
+        self.assertEqual(api.delete_calls, [(REPOSITORY, "feature/task", HEAD_SHA)])
 
     def test_dry_run_reports_ready_without_deleting(self):
         result, api = self.run_cleanup(dry_run=True)
@@ -143,10 +146,51 @@ class BranchCleanupTests(unittest.TestCase):
                 "ref": "feature/task",
                 "repo": {"full_name": REPOSITORY},
             },
+            "base": {"ref": "main"},
         }
         result, api = self.run_cleanup(api=FakeAPI(open_pulls=[open_pull]))
         self.assertEqual(result.status, "skipped")
         self.assertIn("another open PR", result.reason)
+        self.assert_not_deleted(result, api)
+
+    def test_open_pull_request_using_branch_as_target_prevents_deletion(self):
+        open_pull = {
+            "number": 35,
+            "head": {
+                "ref": "feature/other",
+                "repo": {"full_name": REPOSITORY},
+            },
+            "base": {"ref": "feature/task"},
+        }
+        result, api = self.run_cleanup(api=FakeAPI(open_pulls=[open_pull]))
+        self.assertEqual(result.status, "skipped")
+        self.assertIn("another open PR", result.reason)
+        self.assert_not_deleted(result, api)
+
+    def test_open_pull_request_added_during_validation_prevents_deletion(self):
+        open_pull = {
+            "number": 36,
+            "head": {
+                "ref": "feature/other",
+                "repo": {"full_name": REPOSITORY},
+            },
+            "base": {"ref": "feature/task"},
+        }
+
+        class ChangingOpenPullsAPI(FakeAPI):
+            def __init__(self):
+                super().__init__()
+                self.open_pull_checks = 0
+
+            def get_open_pulls(self, repository):
+                self.open_pull_checks += 1
+                if self.open_pull_checks == 2:
+                    return [open_pull]
+                return []
+
+        result, api = self.run_cleanup(api=ChangingOpenPullsAPI())
+        self.assertEqual(result.status, "skipped")
+        self.assertEqual(api.open_pull_checks, 2)
         self.assert_not_deleted(result, api)
 
     def test_api_error_fails_closed(self):
@@ -162,13 +206,58 @@ class BranchCleanupTests(unittest.TestCase):
         self.assertEqual(result.status, "failed")
         self.assert_not_deleted(result, api)
 
-    def test_delete_api_error_is_reported_as_failure(self):
+    def test_conditional_delete_error_is_reported_as_failure(self):
         delete_path = f"repos/{REPOSITORY}/git/refs/heads/feature/task"
         api = FakeAPI(failures={("DELETE", delete_path): True})
         result, api = self.run_cleanup(api=api)
         self.assertEqual(result.status, "failed")
-        self.assertIn("削除API", result.reason)
+        self.assertIn("条件付き削除", result.reason)
         self.assertEqual(api.delete_calls, [])
+
+    def test_git_delete_uses_sha_lease_and_token_outside_arguments(self):
+        captured = {}
+
+        def fake_run(command, **kwargs):
+            captured["command"] = command
+            captured.update(kwargs)
+            return SimpleNamespace(returncode=0)
+
+        api = cleanup.GitHubAPI(
+            "https://api.github.com", REPOSITORY, "example-token", git_runner=fake_run
+        )
+        api.delete_branch(REPOSITORY, "feature/task", HEAD_SHA)
+
+        command = captured["command"]
+        self.assertIn(f"--force-with-lease=refs/heads/feature/task:{HEAD_SHA}", command)
+        self.assertIn(":refs/heads/feature/task", command)
+        self.assertNotIn("example-token", " ".join(command))
+        expected_auth = b64encode(b"x-access-token:example-token").decode("ascii")
+        self.assertEqual(
+            captured["env"]["GIT_CONFIG_VALUE_0"],
+            f"AUTHORIZATION: basic {expected_auth}",
+        )
+
+    def test_git_delete_rejects_invalid_expected_sha_without_running_git(self):
+        run_calls = []
+        api = cleanup.GitHubAPI(
+            "https://api.github.com",
+            REPOSITORY,
+            "example-token",
+            git_runner=lambda *args, **kwargs: run_calls.append(args),
+        )
+        with self.assertRaises(cleanup.GitHubAPIError):
+            api.delete_branch(REPOSITORY, "feature/task", "not-a-sha")
+        self.assertEqual(run_calls, [])
+
+    def test_git_delete_reports_force_with_lease_rejection(self):
+        api = cleanup.GitHubAPI(
+            "https://api.github.com",
+            REPOSITORY,
+            "example-token",
+            git_runner=lambda *args, **kwargs: SimpleNamespace(returncode=1),
+        )
+        with self.assertRaisesRegex(cleanup.GitHubAPIError, "was rejected"):
+            api.delete_branch(REPOSITORY, "feature/task", HEAD_SHA)
 
     def test_job_summary_includes_skip_reason(self):
         result, _ = self.run_cleanup(event(merged=False))

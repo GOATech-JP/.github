@@ -186,10 +186,10 @@ PRマージ後の条件付き削除はBranch Governanceとは分離した [reusa
 
 - 削除対象は、同一リポジトリ内でマージされたPRの作業ブランチです。
 - 統合ブランチ4種類とリポジトリのデフォルトブランチは削除しません。
-- マージ時点からブランチSHAが変わっている場合、同じブランチを使う別のOpen PRがある場合、またはAPIで判定できない場合は削除しません。
-- 削除前にデフォルトブランチとブランチSHAを再取得します。APIの判定・削除エラーやDry Run・スキップ理由はJob Summaryに出力します。
-- WorkflowはPR側のコードをcheckout・実行せず、`contents: write`と`pull-requests: read`だけを使用します。
+- マージ時点からブランチSHAが変わっている場合、別のOpen PRのマージ元またはマージ先に使われている場合、または判定できない場合は削除しません。
+- 削除直前にデフォルトブランチ、Open PR、ブランチSHAを再確認します。Gitの`--force-with-lease=<ref>:<expected-sha>`でリモートの現在SHAが期待値と一致する場合のみ削除します。不一致や削除エラー、Dry Run・スキップ理由はJob Summaryに出力します。
+- 呼び出しテンプレートは`pull_request_target`のCloseイベントを使いますが、WorkflowはPR側のコードをcheckout・実行しません。信頼済みReusable Workflowのスクリプトだけを使用し、`contents: write`と`pull-requests: read`を付与します。
 - GitHub標準のAutomatically delete head branchesは無効にしてください。標準機能が先に削除すると共通Workflowで安全条件を確認できません。
-- GitHub REST APIにはSHAを条件にしたref削除がないため、削除直前にSHAを再確認しますが、その最終確認と削除の間の極小の競合可能性は完全には排除できません。
+- Branch Governanceの読み取り専用Workflowおよび権限設定は変更しません。
 
-テストはフェイクAPIを使用し、実際のブランチは削除しません。実環境で有効化する前に、テスト用リポジトリでDry RunのJob Summaryを確認してください。
+テストはフェイクAPIとGitコマンドのモックを使用し、実際のブランチは削除しません。実環境で有効化する前に、テスト用リポジトリでDry RunのJob Summaryを確認してください。
