@@ -2,20 +2,40 @@
 
 **Technology for the next standard.**
 
-GOATech develops digital products and services that simplify complex operations and create better user experiences.
+GOATech is a technology-driven company dedicated to simplifying complexity, creating better experiences, and establishing new standards across industries.
 
-## Products
+## Our Businesses
 
 ### Rendix
 
-Cloud-based rental management SaaS designed to simplify rental operations.
+Cloud-based rental management solutions designed to simplify rental operations and improve business efficiency.
 
-## Repositories
+**Simplify Every Rental.**
 
-- `Rendix` - Rendix application and product documentation
-- `GOATech-web` - Official GOATech corporate website
-- `GOATech-docs` - GOATech corporate documents
+### SiteStudio
+
+Web design and development services that help businesses, organizations, and communities establish and grow their digital presence.
+
+### Dance
+
+A dance-focused business connecting dancers, communities, and audiences through events, creative experiences, and technology.
+
+*Currently in development.*
+
+## Our Approach
+
+- **Simplify** — Make complex operations intuitive and efficient.
+- **Innovate** — Create new value through technology and creativity.
+- **Connect** — Bring people, businesses, and communities together.
+
+## Engineering
+
+We build reliable, scalable, and maintainable digital solutions with a focus on quality, security, and continuous improvement.
 
 ## Website
 
-Coming soon....
+Coming soon.
+
+---
+
+© GOATech. All rights reserved.
