@@ -17,6 +17,7 @@ The following settings are managed centrally in this repository.
 
 - [CONTRIBUTING.md](CONTRIBUTING.md) — 共通の開発規約（ブランチ・PR・違反時の対応）
 - [docs/branch-governance.md](docs/branch-governance.md) — ブランチ管理ルールの詳細、判定仕様、制約、メンテナンス
+- [docs/repository-naming.md](docs/repository-naming.md) — Organization共通のリポジトリ命名規則とリネーム時の確認事項
 - [docs/repository-setup.md](docs/repository-setup.md) — 既存・新規リポジトリへの適用手順と確認方法
 
 ## Branch governance
@@ -53,6 +54,7 @@ Workflow Template を配置するだけでは既存リポジトリへは適用�
 │  └─ branch-governance/
 ├─ docs/
 │  ├─ branch-governance.md
+│  ├─ repository-naming.md
 │  └─ repository-setup.md
 ├─ PULL_REQUEST_TEMPLATE.md
 ├─ CONTRIBUTING.md

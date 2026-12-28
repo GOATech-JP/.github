@@ -11,7 +11,8 @@
 
 ## 1. 既存リポジトリへの適用
 
-対象: GOATech-web / GOATech-docs / Rendix / Rendix-docs / R3ude-HP / site-studio など。
+対象: GOATech / GOATech-web / Rendix / Rendix-sales / R3ude-web / SiteStudio など。
+リポジトリ名の正式名称・接尾辞は [repository-naming.md](repository-naming.md) を確認してください。
 **1つずつ**適用し、動作を確認してから次へ進んでください。
 
 ### 1-1. 既存設定との競合を確認する
@@ -64,14 +65,31 @@ sh <.github のパス>/scripts/setup-hooks.sh
 
 ## 2. 新規リポジトリ作成時の手順
 
-1. GitHub で新規リポジトリを作成する。
-2. 作成時に Workflow Template から **Branch Governance** を選択する（または `.github/workflows/branch-governance.yml` を手動で追加する）。
-3. 統合ブランチ（`develop` / `change-requests` / `staging` / `main`）のうち必要なものを作成する。
+1. [repository-naming.md](repository-naming.md) を参照し、正式名称、用途、接尾辞、リポジトリ分割方針を確認する。
+2. 命名規則に従ってリポジトリ名を決定し、GitHub で新規リポジトリを作成する。
+3. 作成時に Workflow Template から **Branch Governance** を選択する（または `.github/workflows/branch-governance.yml` を手動で追加する）。
+4. 統合ブランチ（`develop` / `change-requests` / `staging` / `main`）のうち必要なものを作成する。
    **統合ブランチの新規作成は必須ではありません。** 存在しない統合ブランチを無理に作る必要はありません。
    なお、リモートに存在しないブランチを直接作成する操作（`staging` / `main`）は Hook で拒否されます。
-4. 開発者全員が §1-4 の Hook を導入する。
-5. `CONTRIBUTING.md` を確認し、リポジトリ固有の規約と矛盾がないか確認する。
-6. §4 のチェックリストを確認する。
+5. 開発者全員が §1-4 の Hook を導入する。
+6. `CONTRIBUTING.md` を確認し、リポジトリ固有の規約と矛盾がないか確認する。
+7. §4 のチェックリストを確認する。
+
+## 2-1. リポジトリ名変更時の確認
+
+リポジトリ名を変更する場合は、[repository-naming.md](repository-naming.md) の手順に従って次を確認します。
+
+- README、ドキュメント、リンク、設定ファイル、Git remote、CI/CD、GitHub Actions、Webhook 等の影響
+- 外部サービス、公開サイト、Issue・PR連携、パッケージ等への影響
+- 変更日と旧名称・新名称を、開発者、運用担当者、外部関係者へ必要な範囲で周知する
+- 旧名称の参照を確認し、必要な箇所を修正する
+
+適用済みのリネームは次のとおりです。
+
+- `GOATech-docs` → `GOATech`
+- `Rendix-docs` → `Rendix-sales`
+- `site-studio` → `SiteStudio`
+- `R3ude-HP` → `R3ude-web`
 
 ## 3. 既存の Hook 管理ツールとの併用
 

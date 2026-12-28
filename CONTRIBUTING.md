@@ -2,6 +2,7 @@
 
 GOATech-JP Organizationにおける共通の変更ルールを定義します。
 詳細な判定仕様・適用手順は [docs/branch-governance.md](docs/branch-governance.md) と [docs/repository-setup.md](docs/repository-setup.md) を参照してください。
+リポジトリ作成・名称変更時は [docs/repository-naming.md](docs/repository-naming.md) の命名規則を遵守し、参照してください。
 
 ## 基本方針
 
@@ -11,6 +12,8 @@ GOATech-JP Organizationにおける共通の変更ルールを定義します。
 - `staging` / `main` への変更はPull Request経由でマージする（`develop` は直接Push可）
 - 1つのPull Requestには1つの目的を持たせる
 - Secret、認証情報、個人情報をCommitしない
+- 新規リポジトリ作成時はリポジトリ名を [docs/repository-naming.md](docs/repository-naming.md) の規則に従う
+- リポジトリ名を変更する場合は、影響範囲の確認と関係者への周知を行う
 
 ## 統合ブランチ
 
@@ -78,10 +81,11 @@ Git Hooks は `--no-verify` で回避できるほか、導入していない環�
 
 ## 新規リポジトリ作成時の設定
 
-1. Workflow Template（Branch Governance）を選択してリポジトリを作成する。既存リポジトリには自動適用されないため、`workflow-templates/branch-governance.yml` を `.github/workflows/` へ配置する。
-2. 開発者全員が Git Hooks を導入する。
-3. リポジトリ固有の開発規約がある場合、本規約と矛盾しないよう確認する。矛盾する場合は本規約を優先する。
-4. 統合ブランチ（必要なもののみ）を作成する。
+1. [docs/repository-naming.md](docs/repository-naming.md) の命名規則に従ってリポジトリ名を確認する。
+2. Workflow Template（Branch Governance）を選択してリポジトリを作成する。既存リポジトリには自動適用されないため、`workflow-templates/branch-governance.yml` を `.github/workflows/` へ配置する。
+3. 開発者全員が Git Hooks を導入する。
+4. リポジトリ固有の開発規約がある場合、本規約と矛盾しないよう確認する。矛盾する場合は本規約を優先する。
+5. 統合ブランチ（必要なもののみ）を作成する。
 
 ## GitHub Freeプランにおける制約
 
