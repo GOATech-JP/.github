@@ -37,7 +37,8 @@ jobs:
           persist-credentials: false
 
       - name: Check conditions and clean up merged branch
+        working-directory: governance
         env:
           GITHUB_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ inputs.dry_run }}
-        run: python3 governance/scripts/branch-cleanup/cleanup.py
+        run: python3 scripts/branch-cleanup/cleanup.py
