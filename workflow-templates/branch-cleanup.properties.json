@@ -1,0 +1,6 @@
+{
+  "name": "Branch Cleanup",
+  "description": "マージ済みPRの条件を確認し、保護対象外の作業ブランチを安全に削除します（初期設定はDry Run）。",
+  "iconName": "trash",
+  "categories": ["Continuous integration"]
+}

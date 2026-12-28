@@ -81,6 +81,14 @@ Git Hooks は `--no-verify` で回避できるほか、導入していない環�
 違反はチェックの失敗（赤）として検知されます。**Actions は違反を検知するのみで、Push・マージ・ブランチの取り消しは行いません。**
 違反を検知した場合は、後述の「違反発生時の対応」に従ってください。
 
+## マージ後の作業ブランチ削除
+
+- 条件を満たすマージ済みPRの作業ブランチは、Branch Cleanup Reusable Workflowで削除できます。
+- `main` / `develop` / `staging` / `change-requests` と各リポジトリのデフォルトブランチ、追加コミット済みのブランチ、他のOpen PRで使用中のブランチなどは削除しません。
+- 適用時はGitHub標準の **Settings → General → Pull Requests → Automatically delete head branches** を無効にします。標準機能はこの共通Workflowの条件を確認しないためです。
+- 最初はDry RunでJob Summaryを確認し、テスト用リポジトリで十分検証した後に削除を有効化してください。詳細は [docs/repository-setup.md](docs/repository-setup.md) を参照してください。
+- Branch Cleanupは`contents: write`を必要とします。既存のBranch Governance Workflowの読み取り専用権限は変更しません。
+
 ## 違反発生時の対応
 
 1. 違反の内容（対象リポジトリ・ブランチ・操作・理由）を Actions の Job Summary で確認する。

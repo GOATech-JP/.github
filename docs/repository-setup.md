@@ -7,7 +7,7 @@
 
 - GOATech-JP/.github は Public リポジトリであり、Reusable Workflow は他リポジトリから呼び出せます。
 - 呼び出し元のリポジトリは、Actions が有効であること（Organization のポリシーで Actions が制限されていないこと）。
-- Actions の利用時間は無料枠を消費します。本チェックは PR・Push・ブランチ削除のたびに実行され、通常は1回数十秒程度です。
+- Actions の利用時間は無料枠を消費します。Branch GovernanceはPR・Push・ブランチ削除時に、Branch CleanupはPRのClose時に実行されます。通常は各実行数十秒程度です。
 
 ## 1. 既存リポジトリへの適用
 
@@ -141,6 +141,19 @@ git config --local --unset branch-governance.allow-main-direct-push
 - `Rendix-docs` → `Rendix-sales`
 - `site-studio` → `SiteStudio`
 - `R3ude-HP` → `R3ude-web`
+
+## 2-5. マージ後のブランチ自動削除
+
+Branch Cleanupは既存のBranch Governance Workflowとは別に適用します。GitHub標準の自動削除と二重に動作しないよう、先に標準設定を無効にしてください。
+
+1. 対象リポジトリの **Settings → General → Pull Requests** で **Automatically delete head branches** を無効にする。
+2. [branch-cleanup.yml](../workflow-templates/branch-cleanup.yml) を対象リポジトリの `.github/workflows/branch-cleanup.yml` として配置し、デフォルトブランチへ反映する。
+3. 初期設定の `dry_run: true` を維持する。Workflowには `contents: write` と `pull-requests: read` が必要です。既存のBranch Governance Workflowの読み取り専用権限は変更しません。
+4. テスト用リポジトリで、マージ済み作業ブランチ、保護ブランチ、デフォルトブランチ、未マージClose、Fork由来、更新済みブランチ、別のOpen PRで使用中のブランチを含むケースを確認する。Job Summaryで削除候補とスキップ理由を確認する。
+5. 条件とSummaryを確認し、テスト用リポジトリで十分検証した後にのみ `dry_run: false` へ変更する。
+6. 有効化後は、成功・スキップ・失敗の理由がJob Summaryへ記録されることを確認する。
+
+判定不能・APIエラーは削除せず、失敗理由をSummaryへ記録します。本番リポジトリでブランチ削除を試してはいけません。GitHub APIのSHA再確認から削除までの同時更新競合は完全には排除できないため、実運用でもJob Summaryを確認してください。
 
 ## 3. 既存の Hook 管理ツールとの併用
 

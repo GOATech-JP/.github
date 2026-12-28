@@ -1,0 +1,21 @@
+# 条件付き作業ブランチ削除。初期値はDry Run。
+# テスト用リポジトリでJob Summaryを確認した後、dry_runをfalseに変更してください。
+
+name: Branch Cleanup
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  cleanup:
+    uses: GOATech-JP/.github/.github/workflows/reusable-branch-cleanup.yml@main
+    permissions:
+      contents: write
+      pull-requests: read
+    with:
+      dry_run: true

@@ -1,0 +1,43 @@
+# PRマージ後に、条件を満たす作業ブランチのみ削除する共通Reusable Workflow。
+# 呼び出し元のコードはcheckout・実行せず、信頼済みの共通スクリプトだけを使用する。
+
+name: Branch Cleanup (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      dry_run:
+        description: "trueの場合は条件判定のみ行い、ブランチを削除しません"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  cleanup:
+    name: Branch cleanup
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - name: Checkout trusted cleanup script
+        uses: actions/checkout@v4
+        with:
+          repository: GOATech-JP/.github
+          ref: ${{ github.job_workflow_sha }}
+          path: governance
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/branch-cleanup/
+          persist-credentials: false
+
+      - name: Check conditions and clean up merged branch
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: python3 governance/scripts/branch-cleanup/cleanup.py

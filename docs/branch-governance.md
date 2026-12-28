@@ -58,6 +58,7 @@ Actions は失敗（赤）として違反を報告します。自動 Revert、�
 ## 4. 共通 GitHub Actions の判定仕様
 
 呼び出し元は `workflow-templates/branch-governance.yml`、判定本体は `.github/workflows/reusable-branch-governance.yml` と `scripts/branch-governance/check.py` です。
+マージ後の作業ブランチ削除は別の [Reusable Workflow](../.github/workflows/reusable-branch-cleanup.yml) と [判定スクリプト](../scripts/branch-cleanup/cleanup.py) で行い、本Workflowの読み取り専用権限は変更しません。
 
 | No. | 検知内容 | 対象 | イベント | 判定方法 |
 |---|---|---|---|---|
@@ -171,7 +172,24 @@ python -m unittest discover -s tests/branch-governance -v
 
 # pre-push フック（一時的なローカルGitリポジトリで実行。本番リモートには接続しない）
 sh tests/branch-governance/test_pre_push.sh
+
+# 条件付きブランチ削除（GitHub API はフェイク。本番リポジトリのブランチは削除しない）
+python -m unittest discover -s tests/branch-cleanup -v
 ```
 
 GitHub Actions 上の動作（実際の PR・Push・削除イベント）は、テスト用リポジトリで確認してください。
 本番の統合ブランチを削除したり、禁止操作を本番リポジトリで実行したりしないでください。
+
+## 10. マージ後の作業ブランチ自動削除
+
+PRマージ後の条件付き削除はBranch Governanceとは分離した [reusable-branch-cleanup.yml](../.github/workflows/reusable-branch-cleanup.yml) で実行します。初期導入時は [workflow-templates/branch-cleanup.yml](../workflow-templates/branch-cleanup.yml) の `dry_run: true` を維持してください。
+
+- 削除対象は、同一リポジトリ内でマージされたPRの作業ブランチです。
+- 統合ブランチ4種類とリポジトリのデフォルトブランチは削除しません。
+- マージ時点からブランチSHAが変わっている場合、同じブランチを使う別のOpen PRがある場合、またはAPIで判定できない場合は削除しません。
+- 削除前にデフォルトブランチとブランチSHAを再取得します。APIの判定・削除エラーやDry Run・スキップ理由はJob Summaryに出力します。
+- WorkflowはPR側のコードをcheckout・実行せず、`contents: write`と`pull-requests: read`だけを使用します。
+- GitHub標準のAutomatically delete head branchesは無効にしてください。標準機能が先に削除すると共通Workflowで安全条件を確認できません。
+- GitHub REST APIにはSHAを条件にしたref削除がないため、削除直前にSHAを再確認しますが、その最終確認と削除の間の極小の競合可能性は完全には排除できません。
+
+テストはフェイクAPIを使用し、実際のブランチは削除しません。実環境で有効化する前に、テスト用リポジトリでDry RunのJob Summaryを確認してください。

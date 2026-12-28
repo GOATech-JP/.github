@@ -30,6 +30,14 @@ The following settings are managed centrally in this repository.
 
 Workflow Template を配置するだけでは既存リポジトリへは適用されません。手順は [docs/repository-setup.md](docs/repository-setup.md) を参照してください。
 
+## Branch cleanup
+
+- Reusable Workflow: [.github/workflows/reusable-branch-cleanup.yml](.github/workflows/reusable-branch-cleanup.yml)
+- 呼び出し用テンプレート（初期設定はDry Run）: [workflow-templates/branch-cleanup.yml](workflow-templates/branch-cleanup.yml)
+- 判定スクリプト: [scripts/branch-cleanup/cleanup.py](scripts/branch-cleanup/cleanup.py)
+
+利用前にGitHub標準のAutomatically delete head branchesを無効にしてください。適用手順と有効化前の確認方法は [docs/repository-setup.md](docs/repository-setup.md) を参照してください。
+
 ## Structure
 
 ```text
@@ -39,20 +47,26 @@ Workflow Template を配置するだけでは既存リポジトリへは適用�
 ├─ .github/
 │  ├─ ISSUE_TEMPLATE/
 │  └─ workflows/
+│     ├─ reusable-branch-cleanup.yml
 │     ├─ reusable-branch-governance.yml
 │     └─ branch-governance.yml
 ├─ workflow-templates/
+│  ├─ branch-cleanup.yml
 │  ├─ branch-governance.yml
+│  ├─ branch-cleanup.properties.json
 │  └─ branch-governance.properties.json
 ├─ hooks/
 │  ├─ pre-push
 │  └─ branch-governance-policy.txt
 ├─ scripts/
+│  ├─ branch-cleanup/
+│  │  └─ cleanup.py
 │  ├─ branch-governance/
 │  │  └─ check.py
 │  ├─ setup-hooks.ps1
 │  └─ setup-hooks.sh
 ├─ tests/
+│  ├─ branch-cleanup/
 │  └─ branch-governance/
 ├─ docs/
 │  ├─ branch-governance.md
