@@ -1,0 +1,6 @@
+{
+  "name": "Reviewer Assignment",
+  "description": "共通ポリシーに従い、信頼済みPRメタデータからレビュアーを自動指定します。",
+  "iconName": "person",
+  "categories": ["Continuous integration"]
+}

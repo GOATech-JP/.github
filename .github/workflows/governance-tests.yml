@@ -1,0 +1,22 @@
+name: Governance Tests
+on:
+  pull_request:
+    paths:
+      - 'hooks/**'
+      - 'scripts/**'
+      - 'tests/**'
+      - '.github/workflows/**'
+      - 'workflow-templates/**'
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tests/branch-governance -v
+      - run: sh tests/branch-governance/test_pre_push.sh
+      - run: python3 -m unittest discover -s tests/branch-cleanup -v

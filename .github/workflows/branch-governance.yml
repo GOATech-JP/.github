@@ -1,23 +1,19 @@
-# ブランチ管理ルールのチェック（本リポジトリ自身への適用）
-# 他リポジトリ向けの雛形は workflow-templates/branch-governance.yml を参照。
-
+# Common governance checks; PR review submissions/dismissals trigger re-evaluation.
 name: Branch Governance
-
 on:
   pull_request:
-    types: [opened, reopened, synchronize, edited, ready_for_review, review_requested, review_request_removed]
+    types: [opened, reopened, synchronize, edited, ready_for_review, review_requested, review_request_removed, closed]
+  pull_request_review:
+    types: [submitted, edited, dismissed]
   push:
     branches: [develop, change-requests, staging, main]
-  # 削除イベントはデフォルトブランチ上のワークフローのみ起動するため、この定義はデフォルトブランチに必要
   delete:
-
 permissions:
   contents: read
   pull-requests: read
-
 jobs:
   governance:
-    uses: ./.github/workflows/reusable-branch-governance.yml
+    uses: GOATech-JP/.github/.github/workflows/reusable-branch-governance.yml@main
     permissions:
       contents: read
       pull-requests: read

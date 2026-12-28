@@ -1,0 +1,32 @@
+# Trusted metadata-only operation; do not checkout or execute the PR source.
+name: Reviewer Assignment (reusable)
+on:
+  workflow_call:
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  reviewers:
+    name: Assign reviewers
+    if: github.event_name == 'pull_request_target'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout trusted policy and scripts
+        uses: actions/checkout@v4
+        with:
+          repository: GOATech-JP/.github
+          ref: ${{ job.workflow_sha }}
+          path: governance
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /hooks/branch-governance-policy.txt
+            /scripts/branch-governance/
+          persist-credentials: false
+      - name: Request missing reviewers
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 governance/scripts/branch-governance/assign_reviewers.py

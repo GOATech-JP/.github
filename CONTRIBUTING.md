@@ -6,38 +6,23 @@ GOATech-JP Organizationにおける共通の変更ルールを定義します。
 
 ## 基本方針
 
-- `main` ブランチへの変更は原則Pull Request経由とする（定義された事業・資料管理用リポジトリの例外を除く）
-- `staging` ブランチへ直接変更を行わない
-- 原則として作業ブランチを作成する
-- `staging` への変更はPull Request経由でマージする（`develop` は直接Push可）
-- 1つのPull Requestには1つの目的を持たせる
-- Secret、認証情報、個人情報をCommitしない
-- 新規リポジトリ作成時はリポジトリ名を [docs/repository-naming.md](docs/repository-naming.md) の規則に従う
-- リポジトリ名を変更する場合は、影響範囲の確認と関係者への周知を行う
+- リポジトリ・ブランチごとの直接Push、レビュアー指定、承認、自動指定は [リポジトリ別ブランチ運用規約](docs/repository-policy.md) に従う。
+- 原則として作業ブランチを作成する。
+- 1つのPull Requestには1つの目的を持たせる。
+- Secret、認証情報、個人情報をCommitしない。
+- リポジトリ作成・名称変更時は [命名規則](docs/repository-naming.md) に従い影響を確認・周知する。
 
 ## デフォルトブランチ
 
-- 事業・資料管理用の `GOATech` / `Rendix-sales` / `Dance` / `Dance-events` は `main` を使用します。
-- アプリケーション開発用リポジトリでは原則 `develop` を使用します。既存リポジトリの設定は一律に変更しません。
-- GitHub上の設定変更前後の確認手順は [docs/repository-setup.md](docs/repository-setup.md) を参照してください。
+[リポジトリ別ブランチ運用規約](docs/repository-policy.md#デフォルトブランチ) を参照する。GitHub上の設定を一律に変更しない。
 
 ## 統合ブランチ
 
-`develop` / `change-requests` / `staging` / `main` を**統合ブランチ**と定義します。
-
-| ルール | develop | change-requests | staging | main | その他 |
-|---|---|---|---|---|---|
-| ブランチ削除 | 禁止 | 禁止 | 禁止 | 禁止 | 許可 |
-| 直接Push | 許可 | 許可 | 禁止 | 原則禁止（事業・資料管理用の例外あり） | 許可 |
-| Force Push | 禁止 | 禁止 | 禁止 | 禁止 | 制限なし |
-| PR作成時のレビュアー指定 | 1人以上 | 1人以上 | 1人以上 | 1人以上 | 任意 |
-| PR経由での変更 | 任意 | 任意 | 必須 | 原則必須（事業・資料管理用の例外あり） | 任意 |
-
-- PRに関するルールは、マージ先（base branch）が統合ブランチの場合に適用します。
-- レビュアー1人以上の指定を必須とします。Approve の必須化は現時点では要求しません。
-- 統合ブランチの新規作成は不要です。
-- `GOATech` / `Rendix-sales` / `Dance` / `Dance-events` に限り、共通ポリシーに登録されたユーザーIDによる `main` への通常Pushを許可します。対象・IDは [hooks/branch-governance-policy.txt](hooks/branch-governance-policy.txt) で一元管理します。
-- 上記の例外は `staging`、ブランチ削除、Force Push、PRのレビュアー指定には適用しません。ActionsはPushイベントの実行者IDで検証します。
+- `develop` / `change-requests` / `staging` / `main` を統合ブランチと定義し、削除・非Fast-forward Pushを禁止する。
+- 直接Pushを許可されていない場合はPRを経由する。
+- PR条件はマージ先（base branch）とPR作成者によって決定する。
+- 必要のない統合ブランチの新規作成は不要。
+- 作業ブランチには共通の直接Push・レビュー制限を設けない。
 
 ## Branch
 
@@ -49,10 +34,11 @@ GOATech-JP Organizationにおける共通の変更ルールを定義します。
 
 ## Pull Request
 
-- 統合ブランチ（`develop` / `change-requests` / `staging` / `main`）宛てのPRには、レビュアーを**1人以上指定**してください。
-- レビュアーは PR 作成時に指定してください。レビュー提出後にレビュアーが一覧から外れても問題ありません（レビュー済みとして扱われます）。
-- PRテンプレートのチェックリストを確認してください。
-- マージ方式（Merge Commit / Squash Merge / Rebase Merge）は問いませんが、`staging` への変更と、例外対象外リポジトリの `main` への変更はPRのマージで行ってください。
+- [規約の個別ルール](docs/repository-policy.md#個別ルール) に従い、必要なレビュアーを指定し、承認を取得する。
+- 自動指定後もレビュアー指定とレビュー承認の状況を確認する。レビュアー指定のみでは承認の代わりにならない。
+- 承認は最新のPR headに対する有効な承認のみ数える。
+- PRテンプレートのチェックリストを確認する。
+- マージ方式（Merge Commit / Squash Merge / Rebase Merge）は、リポジトリ固有の許可設定に従う。
 
 ## Git Hooks の導入
 
@@ -61,25 +47,15 @@ GOATech-JP Organizationにおける共通の変更ルールを定義します。
 - Windows（PowerShell）: `powershell -ExecutionPolicy Bypass -File <.github のパス>\scripts\setup-hooks.ps1`
 - macOS / Linux / Git Bash: `sh <.github のパス>/scripts/setup-hooks.sh`
 
-対象リポジトリのディレクトリで実行します。再実行しても安全です。
+対象リポジトリのディレクトリで実行します。再実行しても安全です。続けて `git config --local branch-governance.github-login 自分のGitHubログイン名` を設定してください。
 Git Hooks は `--no-verify` で回避できるほか、導入していない環境では動作しません。そのため、**GitHub Actions による違反検知と併用します。**
 
 ## GitHub Actions によるチェック
 
-呼び出し元の `branch-governance.yml` から、組織共通の Reusable Workflow でチェックします。
-
-| チェック | 対象 |
-|---|---|
-| PR作成・更新時のレビュアー未指定 | develop / change-requests / staging / main 宛てPR |
-| レビュアー指定解除後の未指定 | develop / change-requests / staging / main 宛てPR |
-| PRを経由しない直接Push | staging / main（mainは定義済み例外を除く） |
-| 統合ブランチの削除 | develop / change-requests / staging / main |
-| Force Push | develop / change-requests / staging / main |
-
-`GOATech` / `Rendix-sales` / `Dance` / `Dance-events` の `main` への直接Push例外は、共通ポリシーに登録されたユーザーIDの通常Pushに限ります。対象リポジトリ・ユーザーID・ブランチ・例外適用結果はJob Summaryで確認できます。
-
-違反はチェックの失敗（赤）として検知されます。**Actions は違反を検知するのみで、Push・マージ・ブランチの取り消しは行いません。**
-違反を検知した場合は、後述の「違反発生時の対応」に従ってください。
+- Branch Governanceは、リポジトリ別のPRレビュアー・承認条件、直接Push、削除、非Fast-forward Pushをチェックする。
+- Reviewer Assignmentは、PR作成者に応じて必要なレビュアーを自動指定する。手動指定は保持する。
+- 違反はチェックの失敗として検知される。Actions単独ではPush・マージ・ブランチを取り消さない。
+- PublicのRulesetsと、Privateの運用上の違反検知の違いに注意する。
 
 ## マージ後の作業ブランチ削除
 
@@ -93,15 +69,15 @@ Git Hooks は `--no-verify` で回避できるほか、導入していない環�
 ## 違反発生時の対応
 
 1. 違反の内容（対象リポジトリ・ブランチ・操作・理由）を Actions の Job Summary で確認する。
-2. 直接Pushした変更は、feature ブランチへ移し、PR を作成してマージする。
-3. レビュアー未指定の PR には、レビュアーを追加する。
+2. 直接Push違反は管理者へ報告し、必要に応じて安全な復旧・PRでの修正を行う。独断で履歴を書き換えない。
+3. レビュー条件に違反したPRは、必要なレビュアー指定・最新の承認を揃える。
 4. 統合ブランチの削除や Force Push が行われた場合は、速やかに管理者へ報告する。復旧の要否は管理者が判断する。
 5. 原因（Hook 未導入、`--no-verify` の使用など）を確認し、必要に応じて Hook を導入する。
 
 ## 新規リポジトリ作成時の設定
 
 1. [docs/repository-naming.md](docs/repository-naming.md) の命名規則に従ってリポジトリ名を確認する。
-2. Workflow Template（Branch Governance）を選択してリポジトリを作成する。既存リポジトリには自動適用されないため、`workflow-templates/branch-governance.yml` を `.github/workflows/` へ配置する。
+2. リポジトリ固有のルールを決定し、組織共通ポリシーと規約・テストを更新する。Branch Governance・Reviewer Assignment・Branch Cleanupのテンプレートを `.github/workflows/` へ配置する。
 3. 開発者全員が Git Hooks を導入する。
 4. リポジトリ固有の開発規約がある場合、本規約と矛盾しないよう確認する。矛盾する場合は本規約を優先する。
 5. 統合ブランチ（必要なもののみ）を作成する。
