@@ -1,6 +1,24 @@
-# Shared exception policy. Keep this file synchronized with no other allowlists.
-user_id 107539810
-repository GOATech-JP/GOATech
-repository GOATech-JP/Rendix-sales
-repository GOATech-JP/Dance
-repository GOATech-JP/Dance-events
+# GOATech-JP single source of truth (v2).
+# user <canonical GitHub login> <stable numeric GitHub user ID>
+# rule <repo> <branch> <direct users: comma, * all, - none> <reviewer count> <approval count> <PR author exemptions: comma or -> <auto-routing: author=reviewer+reviewer;*=reviewer or -> <approval mode: any|all-routed>
+# Integration branches absent from the explicit table: reserved, no direct push; PR review optional.
+version 2
+user ryu1998 107539810
+user ririkayamada 289941402
+user YusoUeda 115129263
+user Minimori-Marantaro 317769465
+rule GOATech-JP/.github main ryu1998 1 1 ryu1998 *=ryu1998 any
+rule GOATech-JP/GOATech main ryu1998 1 1 ryu1998 *=ryu1998 any
+rule GOATech-JP/GOATech-web main - 1 1 - ryu1998=ririkayamada;ririkayamada=ryu1998;*=ryu1998+ririkayamada all-routed
+rule GOATech-JP/GOATech-web develop ryu1998,ririkayamada 0 0 - - any
+rule GOATech-JP/Rendix main - 1 1 - ryu1998=ririkayamada;*=ryu1998 any
+rule GOATech-JP/Rendix staging - 1 1 - ryu1998=ririkayamada;*=ryu1998 any
+rule GOATech-JP/Rendix develop ryu1998 0 0 - - any
+rule GOATech-JP/Rendix change-requests * 0 0 - - any
+rule GOATech-JP/Rendix-sales main ryu1998,ririkayamada 1 1 - ririkayamada=ryu1998;*=ririkayamada any
+rule GOATech-JP/SiteStudio main - 1 1 ryu1998 *=ryu1998 any
+rule GOATech-JP/SiteStudio develop ryu1998 1 1 ryu1998 *=ryu1998 any
+rule GOATech-JP/R3ude-web main - 1 1 - YusoUeda=Minimori-Marantaro;*=YusoUeda any
+rule GOATech-JP/R3ude-web develop YusoUeda 0 0 - - any
+rule GOATech-JP/Dance main YusoUeda 1 1 YusoUeda *=YusoUeda any
+rule GOATech-JP/Dance-events main ryu1998,YusoUeda 1 1 ryu1998,YusoUeda *=YusoUeda any

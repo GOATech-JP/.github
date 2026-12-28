@@ -27,7 +27,7 @@ function Fail([string]$message) {
 }
 
 if (-not (Test-Path -LiteralPath $src)) { Fail "フック本体が見つかりません: $src" }
-if (-not (Test-Path -LiteralPath $srcPolicy)) { Fail "共通例外ルールが見つかりません: $srcPolicy" }
+if (-not (Test-Path -LiteralPath $srcPolicy)) { Fail "共通ポリシーが見つかりません: $srcPolicy" }
 if (-not (Test-Path -LiteralPath $TargetRepo -PathType Container)) { Fail "対象ディレクトリが存在しません: $TargetRepo" }
 
 Push-Location -LiteralPath $TargetRepo
@@ -72,7 +72,7 @@ try {
     Copy-Item -LiteralPath $src -Destination $dst -Force
     Copy-Item -LiteralPath $srcPolicy -Destination $policyDst -Force -ErrorAction Stop
     Write-Host "pre-push フックを導入しました: $dst"
-    Write-Host "main への直接Push例外を使う場合は、対象リポジトリ内で git config --local branch-governance.allow-main-direct-push true を設定してください。"
+    Write-Host "許可対象の統合ブランチへ直接Pushする場合は、対象リポジトリ内で git config --local branch-governance.github-login <GitHubユーザー名> を設定してください（ローカル申告であり本人確認ではありません）。"
     Write-Host "確認: 統合ブランチ（develop / change-requests / staging / main）への削除や禁止対象への直接Pushが拒否されることを確認してください。"
 }
 finally {

@@ -1,17 +1,5 @@
 #!/usr/bin/env python3
-"""GOATech-JP ブランチ管理ルールの違反検知（検知のみ。Revert・復元・PRクローズは行わない）。
-
-Reusable Workflow（reusable-branch-governance.yml）から呼び出される。
-標準ライブラリのみを使用し、ubuntu-latest / ローカルの Python 3 で動作する。
-
-判定対象:
-  - pull_request : 統合ブランチ宛てPRのレビュアー指定（未指定・指定解除後の未指定）
-  - push         : staging / main への直接Push（main は限定例外あり）、統合ブランチへのForce Push
-  - delete       : 統合ブランチの削除
-
-PRのタイトル・本文・ブランチ上のコードは一切読み込まず、実行もしない。
-GitHub API から取得するのはメタデータ（レビュアー、レビュー履歴、コミットに紐づくPR）のみ。
-"""
+"""Read-only repository-specific push and PR review checks."""
 
 import json
 import os
@@ -19,50 +7,23 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+import html
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional
 
-# 統合ブランチ（PRに関するルールはマージ先がこれらの場合に適用する）
-INTEGRATION_BRANCHES = {"develop", "change-requests", "staging", "main"}
-# 直接Pushを禁止するブランチ（developは直接Push可）
-DIRECT_PUSH_FORBIDDEN = {"staging", "main"}
-# push event の commits 配列は上限があるため、この件数に達した場合は「途中切れ」として扱う
+from policy import INTEGRATION_BRANCHES, PolicyError, load_policy
+
 PUSH_COMMITS_PAYLOAD_LIMIT = 20
 API_VERSION = "2022-11-28"
 MAX_PAGES = 50
-POLICY_PATH = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "..", "..", "hooks", "branch-governance-policy.txt")
-)
 
 
 class CheckError(Exception):
-    """判定不能（API取得失敗など）。違反ではなくチェックを完了できなかったことを示す。"""
+    """判定不能。APIやポリシーの異常時は成功扱いにしない。"""
 
-
-def load_exception_policy() -> Tuple[str, Set[str]]:
-    """例外対象のユーザーIDとリポジトリを共通ポリシーファイルから読む。"""
-    try:
-        with open(POLICY_PATH, encoding="utf-8") as fh:
-            lines = fh.readlines()
-    except OSError as exc:
-        raise CheckError("共通例外ルールを読み込めません") from exc
-
-    user_id: Optional[str] = None
-    repositories: Set[str] = set()
-    for line in lines:
-        fields = line.split()
-        if not fields or fields[0].startswith("#"):
-            continue
-        if fields[0] == "user_id" and len(fields) == 2 and fields[1].isdigit() and user_id is None:
-            user_id = fields[1]
-        elif fields[0] == "repository" and len(fields) == 2 and "/" in fields[1]:
-            repositories.add(fields[1])
-        else:
-            raise CheckError("共通例外ルールの形式が不正です")
-
-    if user_id is None or not repositories:
-        raise CheckError("共通例外ルールにユーザーIDまたは対象リポジトリがありません")
-    return user_id, repositories
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
 
 
 @dataclass
@@ -81,14 +42,17 @@ class GitHubAPI:
         self.repository = repository
         self.token = token
 
-    def _request(self, path: str, params: Optional[Dict[str, Any]] = None) -> Any:
+    def _request(self, path: str, params: Optional[Dict[str, Any]] = None, *, method="GET", payload=None) -> Any:
         url = f"{self.base_url}/repos/{self.repository}/{path}"
         if params:
             url += "?" + urllib.parse.urlencode(params)
         req = urllib.request.Request(
             url,
+            method=method,
+            data=json.dumps(payload).encode("utf-8") if payload is not None else None,
             headers={
                 "Accept": "application/vnd.github+json",
+                "Content-Type": "application/json",
                 "Authorization": f"Bearer {self.token}",
                 "X-GitHub-Api-Version": API_VERSION,
                 "User-Agent": "branch-governance-check",
@@ -96,9 +60,10 @@ class GitHubAPI:
         )
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
-                return json.loads(resp.read().decode("utf-8"))
+                body = resp.read()
+                return json.loads(body.decode("utf-8")) if body else None
         except urllib.error.HTTPError as exc:
-            raise CheckError(f"GitHub API が HTTP {exc.code} を返しました: {path}") from exc
+            raise CheckError(f"GitHub API が HTTP {exc.code} を返しました: {path}", exc.code) from exc
         except (urllib.error.URLError, TimeoutError, ValueError) as exc:
             raise CheckError(f"GitHub API への接続または応答の解析に失敗しました: {path}") from exc
 
@@ -110,174 +75,194 @@ class GitHubAPI:
         items: List[Any] = []
         for page in range(1, MAX_PAGES + 1):
             batch = self._request(path, {"per_page": 100, "page": page})
+            if not isinstance(batch, list):
+                raise CheckError(f"API リストの形式が不正です: {path}")
             items.extend(batch)
             if len(batch) < 100:
                 return items
         raise CheckError(f"ページ数が上限を超えました: {path}")
 
 
-def check_pull_request(api: GitHubAPI, event: Dict[str, Any]) -> List[Finding]:
-    """統合ブランチ宛てPRに、レビュアー（個人またはチーム）が1人以上指定されているか判定する。
+def login(user):
+    value = user.get("login") if isinstance(user, dict) else None
+    return value.lower() if isinstance(value, str) else ""
 
-    判定ルール:
-      - 現在の requested_reviewers / requested_teams が1つ以上ある → OK
-      - レビュー履歴（作成者以外によるレビュー）が1つ以上ある → OK
-        （レビュー提出後は GitHub が requested_reviewers から除外するため、履歴で補完する）
-      - どちらも無い → 違反
+
+def same_user(left, right):
+    if isinstance(left, dict) and isinstance(right, dict):
+        if type(left.get("id")) is int and type(right.get("id")) is int:
+            return left["id"] == right["id"]
+    return bool(login(left)) and login(left) == login(right)
+
+
+def read_review_state(pr, reviews):
+    """Return individual reviewer requests/history and latest substantive review per user.
+
+    A COMMENTED review counts as participation, but does not undo an APPROVED
+    or CHANGES_REQUESTED state. API review list is chronological.
     """
-    pr_event = event["pull_request"]
-    number = pr_event["number"]
-    action = event.get("action", "")
-    repo = os.environ.get("GITHUB_REPOSITORY", "")
+    author = pr.get("user") or {}
+    requested = {
+        login(u) for u in pr.get("requested_reviewers", [])
+        if login(u) and not same_user(u, author)
+    }
+    history, latest = set(), {}
+    for review in reviews:
+        if not isinstance(review, dict):
+            raise CheckError("レビュー履歴の形式が不正です")
+        user = review.get("user")
+        name = login(user)
+        state = review.get("state")
+        if not name or same_user(user, author) or state == "PENDING":
+            continue
+        if state in {"APPROVED", "CHANGES_REQUESTED", "COMMENTED"}:
+            history.add(name)
+        if state in {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}:
+            latest[name] = review
+    return requested, history, latest
 
-    # 最新状態を API から取得する（イベントペイロードは古い場合があるため）
+
+def has_write_access(api, username, user=None):
+    encoded = urllib.parse.quote(username, safe="")
+    try:
+        result = api.get(f"collaborators/{encoded}/permission")
+    except CheckError as exc:
+        if exc.status == 404:
+            return False
+        raise
+    if not isinstance(result, dict):
+        raise CheckError("レビュアー権限の取得に失敗しました")
+    # Verify the API identity too when known, to avoid granting credit to a recycled login.
+    identity = result.get("user")
+    if user is not None and (not isinstance(identity, dict) or not same_user(identity, user)):
+        return False
+    return result.get("permission") in {"write", "maintain", "admin"}
+
+
+def fetch_pr(api, event):
+    number = (event.get("pull_request") or {}).get("number")
+    if type(number) is not int or number < 1:
+        raise CheckError("PR番号を取得できません")
     pr = api.get(f"pulls/{number}")
-    base = pr["base"]["ref"]
-    if base not in INTEGRATION_BRANCHES:
-        return [Finding("notice", base, "PRレビュアー判定", f"PR #{number} のマージ先は統合ブランチではないため対象外です")]
+    if not isinstance(pr, dict) or not isinstance(pr.get("base"), dict):
+        raise CheckError("PRメタデータが不正です")
+    return number, pr
 
-    author = (pr.get("user") or {}).get("login")
-    requested_users = [
-        u["login"] for u in pr.get("requested_reviewers", []) if u.get("login") and u["login"] != author
-    ]
-    requested_teams = [t.get("slug") for t in pr.get("requested_teams", []) if t.get("slug")]
+
+def check_pull_request(api, event, repository=None, policy=None):
+    repository = repository or os.environ.get("GITHUB_REPOSITORY", "")
+    policy = policy or load_policy()
+    number, pr = fetch_pr(api, event)
+    base = pr["base"].get("ref", "")
+    if base not in INTEGRATION_BRANCHES:
+        return [Finding("notice", base, "PR判定", f"PR #{number}: 対象外")]
+    if pr.get("state") == "closed" and pr.get("merged") is not True:
+        return [Finding("notice", base, "PR判定", f"PR #{number}: 未マージClose")]
+    if pr.get("draft") is True and pr.get("merged") is not True:
+        return [Finding("notice", base, "PR判定", f"PR #{number}: Draft（Ready時に再判定）")]
+    if not isinstance(pr.get("user"), dict) or type(pr["user"].get("id")) is not int:
+        raise CheckError("PR作成者のIDが取得できません")
+    rule = policy.rule(repository, base)
+    actor = policy.actor(pr["user"])
+    review_count, approval_count, named = rule.requirements(actor)
+    if not review_count and not approval_count:
+        return [Finding("notice", base, "PR判定", f"PR #{number}: レビュアー指定・承認は任意")]
 
     reviews = api.get_all(f"pulls/{number}/reviews")
-    reviewers_with_review = sorted(
-        {
-            r["user"]["login"]
-            for r in reviews
-            if (r.get("user") or {}).get("login")
-            and r["user"]["login"] != author
-            and r.get("state") != "PENDING"
-        }
-    )
+    requested, history, latest = read_review_state(pr, reviews)
+    participants = requested | history
+    findings = []
+    if len(participants) < review_count or not set(named).issubset(participants):
+        findings.append(Finding(
+            "violation", base, "レビュアー指定不足",
+            f"PR #{number}: 個人レビュアー {len(participants)}/{review_count} 名。"
+            + (f"指定すべきレビュアー: {', '.join(named)}。" if named else "")
+        ))
 
-    if requested_users or requested_teams or reviewers_with_review:
-        detail = []
-        if requested_users:
-            detail.append("指定中: " + ", ".join(requested_users))
-        if requested_teams:
-            detail.append("指定中チーム: " + ", ".join(requested_teams))
-        if reviewers_with_review:
-            detail.append("レビュー提出済み: " + ", ".join(reviewers_with_review))
-        return [Finding("notice", base, "PRレビュアー判定", f"PR #{number} OK（" + " / ".join(detail) + "）")]
+    if approval_count:
+        head_sha = (pr.get("head") or {}).get("sha")
+        if not isinstance(head_sha, str) or not head_sha:
+            raise CheckError("PRのhead SHAが取得できません")
+        approved, blocked = set(), set()
+        for name, review in latest.items():
+            state = review.get("state")
+            if state not in {"APPROVED", "CHANGES_REQUESTED"}:
+                continue
+            if state == "APPROVED" and review.get("commit_id") != head_sha:
+                continue
+            if not has_write_access(api, name, review.get("user")):
+                continue
+            if state == "APPROVED":
+                # For explicitly named approvers ensure stable IDs match the policy.
+                if name in named and policy.actor(review.get("user")) != name:
+                    continue
+                approved.add(name)
+            else:
+                blocked.add(name)
+        if len(approved) < approval_count or not set(named).issubset(approved) or blocked:
+            findings.append(Finding(
+                "violation", base, "レビュー承認不足",
+                f"PR #{number}: 最新headに対する有効な承認 {len(approved)}/{approval_count} 名。"
+                + (f"必要な承認者: {', '.join(named)}。" if named else "")
+                + (f"変更要求中: {', '.join(sorted(blocked))}。" if blocked else "")
+            ))
 
-    if action == "review_request_removed":
-        operation = "レビュアー指定解除後の未指定"
-    else:
-        operation = "PR作成・更新時のレビュアー未指定"
-    return [
-        Finding(
-            "violation",
-            base,
-            operation,
-            f"PR #{number} に統合ブランチ宛てのレビュアーが1人も指定されておらず、レビュー履歴もありません（リポジトリ: {repo}）。",
-        )
-    ]
+    if not findings:
+        findings.append(Finding("notice", base, "PR判定", f"PR #{number}: レビュアー指定・承認の条件を満たしています"))
+    return findings
 
 
-def classify_push_commits(
-    api: GitHubAPI, event: Dict[str, Any], branch: str, repository: str
-) -> Optional[Finding]:
-    """staging / main への Push が PR 経由（マージ）かを判定する。
+def classify_push_commits(api, event, branch, repository, policy=None):
+    """Distinguish known PR-associated commits from suspected direct pushes.
 
-    各コミットについて「マージ先が branch の、マージ済みPRに紐づいているか」を確認する。
-      - 全コミットが紐づく → PR経由（Merge Commit / Squash / Rebase のいずれも対象）→ OK
-      - 1つも紐づかない    → 直接Push（許可された main の例外を除き違反）
-      - 一部のみ紐づく     → 対象4リポジトリの main は実行者IDで例外判定、それ以外は警告
+    Commit/PR association is an audit heuristic, not a server-side push guard.
+    Mixed or unassociated commits from disallowed users fail the check.
     """
-    after = event["after"]
-    commit_ids = [c["id"] for c in event.get("commits", []) if c.get("id")]
-    truncated = len(event.get("commits", [])) >= PUSH_COMMITS_PAYLOAD_LIMIT
+    policy = policy or load_policy()
+    sender = event.get("sender")
+    if (event.get("forced") is False and event.get("deleted") is False
+            and policy.direct_allowed(repository, branch, sender)):
+        return Finding("notice", branch, "直接Push許可", "ポリシーで許可された通常Pushです")
+    after = event.get("after")
+    if not isinstance(after, str) or not after:
+        raise CheckError("Push後のSHAが取得できません")
+    commits = event.get("commits", [])
+    commit_ids = [c["id"] for c in commits if isinstance(c, dict) and c.get("id")]
+    truncated = len(commits) >= PUSH_COMMITS_PAYLOAD_LIMIT
     if truncated:
         commit_ids = [after]
     elif after not in commit_ids:
         commit_ids.append(after)
 
-    via_pr = []
     not_via_pr = []
     for sha in commit_ids:
         prs = api.get_all(f"commits/{sha}/pulls")
-        merged_into_branch = any(
-            pr.get("merged_at") and (pr.get("base") or {}).get("ref") == branch for pr in prs
-        )
-        (via_pr if merged_into_branch else not_via_pr).append(sha)
-
-    short = lambda s: s[:7]  # noqa: E731
-    if not not_via_pr:
-        return None
-
-    if branch == "main":
-        allowed_user_id, allowed_repositories = load_exception_policy()
-        if repository in allowed_repositories:
-            sender = event.get("sender")
-            actor_id = (sender or {}).get("id") if isinstance(sender, dict) else None
-            if (
-                event.get("forced") is False
-                and event.get("deleted") is False
-                and type(actor_id) is int
-                and str(actor_id) == allowed_user_id
-            ):
-                return Finding(
-                    "notice",
-                    branch,
-                    "直接Push例外",
-                    f"{repository} / {branch} / 実行者 ID {actor_id}: "
-                    "許可ユーザーによる通常Pushの例外を適用しました。",
-                )
-            if via_pr:
-                return Finding(
-                    "violation",
-                    branch,
-                    "直接Push",
-                    "許可対象リポジトリの main へのPushに、マージ済みPRに紐づかないコミットが含まれています。"
-                    "実行者を確認できないか、例外条件を満たさないため違反です。",
-                )
-
-    if not via_pr:
-        suffix = "（コミット一覧が上限を超えたため先頭のみ判定）" if truncated else ""
-        return Finding(
-            "violation",
-            branch,
-            "直接Push",
-            f"マージ済みPRに紐づかないPushです（対象コミット: {', '.join(short(s) for s in not_via_pr)}）{suffix}。"
-            "変更はfeatureブランチからPRを作成してください。",
-        )
-    return Finding(
-        "warning",
-        branch,
-        "直接Push（判定不能）",
-        "PR経由のコミットと、PRに紐づかないコミットが混在しているため判定できません"
-        f"（PRに紐づかないコミット: {', '.join(short(s) for s in not_via_pr)}）。内容を確認してください。",
-    )
+        matched = any(pr.get("merged_at") and (pr.get("base") or {}).get("ref") == branch for pr in prs)
+        if not matched:
+            not_via_pr.append(sha)
+    if not_via_pr:
+        return Finding("violation", branch, "直接Push",
+                       "許可された直接Pushまたはマージ済みPRと確認できないコミットがあります: "
+                       + ", ".join(s[:7] for s in not_via_pr))
+    if truncated:
+        return Finding("warning", branch, "Push判定",
+                       "コミット一覧の上限により末尾のみPRとの関連を確認しました。完全な証明ではありません。")
+    return None
 
 
-def check_push(api: GitHubAPI, event: Dict[str, Any], repository: Optional[str] = None) -> List[Finding]:
+def check_push(api, event, repository=None):
     ref = event.get("ref", "")
     if not ref.startswith("refs/heads/"):
         return []
     branch = ref[len("refs/heads/"):]
-    if branch not in INTEGRATION_BRANCHES:
-        return []  # feature 等の統合ブランチ以外は対象外
-    if event.get("deleted"):
-        # 削除は delete イベントで判定する（二重報告を避ける）
+    if branch not in INTEGRATION_BRANCHES or event.get("deleted"):
         return []
-
-    findings: List[Finding] = []
     if event.get("forced"):
-        findings.append(
-            Finding("violation", branch, "Force Push", "統合ブランチへのForce Pushが行われました。")
-        )
-    if branch in DIRECT_PUSH_FORBIDDEN:
-        finding = classify_push_commits(
-            api, event, branch, repository if repository is not None else os.environ.get("GITHUB_REPOSITORY", "")
-        )
-        if finding:
-            findings.append(finding)
-    if not findings:
-        findings.append(Finding("notice", branch, "Push判定", "違反はありません"))
-    return findings
+        return [Finding("violation", branch, "Force Push", "統合ブランチへのForce Pushは禁止です")]
+    if event.get("forced") is not False or event.get("deleted") is not False:
+        raise CheckError("Push種別を確認できません")
+    finding = classify_push_commits(api, event, branch, repository or os.environ.get("GITHUB_REPOSITORY", ""))
+    return [finding or Finding("notice", branch, "Push判定", "マージ済みPRに関連したPushです")]
 
 
 def check_delete(event: Dict[str, Any]) -> List[Finding]:
@@ -289,13 +274,11 @@ def check_delete(event: Dict[str, Any]) -> List[Finding]:
     return [Finding("violation", branch, "ブランチ削除", "統合ブランチが削除されました。")]
 
 
-def run_checks(event_name: str, event: Dict[str, Any], api: GitHubAPI) -> List[Finding]:
-    if event_name == "pull_request":
-        if event.get("action") == "closed":
-            return []
+def run_checks(event_name, event, api):
+    if event_name in {"pull_request", "pull_request_review"}:
         return check_pull_request(api, event)
     if event_name == "push":
-        return check_push(api, event, os.environ.get("GITHUB_REPOSITORY", ""))
+        return check_push(api, event)
     if event_name == "delete":
         return check_delete(event)
     return [Finding("notice", "-", "-", f"対象外のイベントです: {event_name}")]
@@ -335,7 +318,7 @@ def report(findings: List[Finding], repo: str) -> None:
         ]
         labels = {"violation": "違反", "warning": "判定不能（警告）", "notice": "OK / 対象外"}
         for f in findings:
-            msg = f.message.replace("|", "\\|")
+            msg = html.escape(f.message).replace("|", "\\|").replace(chr(13), " ").replace(chr(10), " ")
             lines.append(f"| {labels[f.level]} | `{f.branch}` | {f.operation} | {msg} |")
         lines.append("")
         lines.append(
@@ -362,7 +345,7 @@ def main() -> int:
     api = GitHubAPI(base_url, repo, token)
     try:
         findings = run_checks(event_name, event, api)
-    except CheckError as exc:
+    except (CheckError, PolicyError) as exc:
         print(f"::error title=Branch governance: 判定不能::{escape_annotation(str(exc))}")
         print("判定不能のため失敗扱いにしています。API権限・一時的な障害を確認して再実行してください。")
         return 2

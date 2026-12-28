@@ -1,30 +1,9 @@
 #!/bin/sh
-# GOATECH_BRANCH_GOVERNANCE_HOOK v1
-#
-# GOATech-JP 共通ブランチ管理ルール: ローカルの pre-push フック。
-# 対象: develop / change-requests / staging / main（統合ブランチ）
-#
-# 拒否する操作:
-#   - staging / main への直接Push（許可対象リポジトリのmain例外設定を除く）
-#   - develop / change-requests / staging / main のリモートブランチ削除
-#   - develop / change-requests / staging / main への非Fast-forward Push（Force Push）
-# 許可する操作:
-#   - develop への通常Push
-#   - feature 等の統合ブランチ以外へのPush・削除
-#
-# 判定は git が標準入力で渡す「リモートの ref 名」と「SHA」で行う。
-# main例外の対象リポジトリは pre-push の第2引数（実際のPush先URL）で確認する。
-# チェックアウト中のローカルブランチ名では判定しない。
-# main の例外はリポジトリ単位のローカル設定で有効化できるが、本人確認は行わない。
-#
-# 注意: これはローカル環境での防止策であり、--no-verify や Hook の無効化、
-#       GitHub Web / API 経由の操作は防止できない（違反検知は GitHub Actions 側で行う）。
-#
-# 既存の pre-push フックは保護する: 導入時に既存フックは pre-push.local へ退避され、
-# 本フックのチェック通過後に自動で実行される（setup-hooks スクリプト参照）。
-
+# GOATECH_BRANCH_GOVERNANCE_HOOK v2
+# Local advisory gate. Use the actual push destination and the shared v2 policy.
+# The local github-login setting is a declaration, NOT GitHub authentication.
+# Deletion and non-fast-forward of integration branches are always rejected.
 INTEGRATION_BRANCHES="develop change-requests staging main"
-DIRECT_PUSH_FORBIDDEN="staging main"
 ZERO_SHA_PATTERN='*[!0]*'
 POLICY_FILE="$(dirname "$0")/branch-governance-policy.txt"
 
@@ -35,28 +14,30 @@ is_integration() {
     esac
 }
 
-is_direct_push_forbidden() {
-    case " $DIRECT_PUSH_FORBIDDEN " in
-        *" $1 "*) return 0 ;;
-        *) return 1 ;;
-    esac
-}
-
-is_local_main_exception_enabled() {
-    [ "$(git config --local --bool --get branch-governance.allow-main-direct-push 2>/dev/null || true)" = "true" ]
-}
-
-is_exception_repository() {
+is_direct_push_allowed() {
     [ -f "$POLICY_FILE" ] || return 1
-    remote_url=$1
+    remote_url=$2
     case "$remote_url" in
         https://github.com/*|ssh://git@github.com/*) repository=${remote_url#*github.com/} ;;
         git@github.com:*) repository=${remote_url#git@github.com:} ;;
         *) return 1 ;;
     esac
-    repository=${repository%.git}
     repository=${repository%/}
-    grep -Fqx "repository $repository" "$POLICY_FILE"
+    repository=${repository%.git}
+    local_login=$(git config --local --get branch-governance.github-login 2>/dev/null || true)
+    # No legacy main opt-in: it cannot express per-user/per-branch permissions.
+    # Reject ambiguous/missing rule rows and invalid versions.
+    awk -v repo="$repository" -v branch="$1" -v login="$local_login" '
+        $1=="version" && $2=="2" && NF==2 {version++}
+        $1=="user" && NF==3 && tolower($2)==tolower(login) {known++}
+        $1=="rule" && NF==9 && tolower($2)==tolower(repo) && $3==branch {
+            matches++
+            if ($4=="*") all=1
+            n=split($4, entries, ",")
+            for (i=1; i<=n; i++) if (login!="" && tolower(entries[i])==tolower(login)) allowed=1
+        }
+        END {exit !(version==1 && matches==1 && (all || (known==1 && allowed)))}
+    ' "$POLICY_FILE"
 }
 
 # 40桁（SHA-1）でも64桁（SHA-256）でも、全桁0なら「存在しない」を表す
@@ -103,50 +84,20 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         continue
     fi
 
-    if is_zero_sha "$remote_sha"; then
-        # 新規作成（リモートに存在しない）
-        if is_direct_push_forbidden "$branch"; then
-            if [ "$branch" = "main" ] && is_local_main_exception_enabled; then
-                if is_exception_repository "$2"; then
-                    continue
-                fi
-                add_violation "$branch" "例外設定" \
-                    "main 直接Pushの例外設定は許可対象リポジトリでのみ使用できます。" \
-                    "対象リポジトリを確認するか、branch-governance.allow-main-direct-push 設定を解除してください。"
-                continue
-            fi
-            add_violation "$branch" "直接Push（新規作成）" \
-                "$branch はPR経由でのみ変更できます。ローカルから作成することはできません。" \
-                "作業は feature ブランチで行い、Pull Request で $branch 宛てにマージしてください。"
-        fi
-        continue
-    fi
-
-    if [ "$local_sha" = "$remote_sha" ]; then
-        continue
-    fi
-
-    if ! git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
-        add_violation "$branch" "非Fast-forward Push（Force Push）" \
-            "$branch への非Fast-forward Pushは禁止です（例外設定より優先）。" \
-            "git pull --rebase 等で最新を取り込み、通常のPushを行ってください。履歴の書き換えが必要な場合は管理者に相談してください。"
-        continue
-    fi
-
-    if is_direct_push_forbidden "$branch"; then
-        if [ "$branch" = "main" ] && is_local_main_exception_enabled; then
-            if ! is_exception_repository "$2"; then
-                add_violation "$branch" "例外設定" \
-                    "main 直接Pushの例外設定は許可対象リポジトリでのみ使用できます。" \
-                    "対象リポジトリを確認するか、branch-governance.allow-main-direct-push 設定を解除してください。"
-                continue
-            fi
+    if ! is_zero_sha "$remote_sha"; then
+        [ "$local_sha" = "$remote_sha" ] && continue
+        if ! git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
+            add_violation "$branch" "非Fast-forward Push（Force Push）" \
+                "$branch への非Fast-forward Pushは禁止です（例外設定より優先）。" \
+                "最新の履歴を取り込んでから通常のPushを行ってください。"
             continue
         fi
+    fi
+
+    if ! is_direct_push_allowed "$branch" "$2"; then
         add_violation "$branch" "直接Push" \
-            "$branch への直接Pushは禁止です（変更はPR経由のみ）。" \
-            "変更を feature ブランチへ Push し、Pull Request で $branch 宛てに作成してください。"
-        continue
+            "$branch への直接Pushは共有ポリシー上許可されていないか、ローカルのGitHubユーザー名が未設定です。" \
+            "作業ブランチでPRを作成してください。許可対象者のみ git config --local branch-governance.github-login <GitHubユーザー名> を設定してください。"
     fi
 
 done < "$STDIN_FILE"

@@ -25,7 +25,7 @@ die() {
 }
 
 [ -f "$SRC" ] || die "フック本体が見つかりません: $SRC"
-[ -f "$SRC_POLICY" ] || die "共通例外ルールが見つかりません: $SRC_POLICY"
+[ -f "$SRC_POLICY" ] || die "共通ポリシーが見つかりません: $SRC_POLICY"
 [ -d "$TARGET" ] || die "対象ディレクトリが存在しません: $TARGET"
 
 cd "$TARGET"
@@ -74,5 +74,5 @@ cp "$SRC" "$DST"
 sync_policy
 chmod +x "$DST"
 echo "pre-push フックを導入しました: $DST"
-echo "main への直接Push例外を使う場合は、対象リポジトリ内で git config --local branch-governance.allow-main-direct-push true を設定してください。"
+echo "許可対象の統合ブランチへ直接Pushする場合は、対象リポジトリ内で git config --local branch-governance.github-login <GitHubユーザー名> を設定してください（ローカル申告であり本人確認ではありません）。"
 echo "確認: 統合ブランチ（develop / change-requests / staging / main）への削除や禁止対象への直接Pushが拒否されることを確認してください。"

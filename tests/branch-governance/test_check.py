@@ -1,393 +1,305 @@
-"""check.py の判定ロジックのユニットテスト（GitHub API はフェイクで置き換える）。
-
-実行: python -m unittest discover -s tests/branch-governance -v
-"""
-
+"""Policy and governance tests: no production API calls."""
 import os
+from pathlib import Path
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "..", "scripts", "branch-governance"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "branch-governance"))
+import check
+import policy
+import assign_reviewers
 
-import check  # noqa: E402
+F, Y, U, O, OTHER = "ryu1998", "ririkayamada", "yusoueda", "minimori-marantaro", "other-user"
+IDS = {F: 107539810, Y: 289941402, U: 115129263, O: 317769465, OTHER: 999}
+SHA = "a" * 40
+OLD = "b" * 40
+EVENT = {"action": "opened", "pull_request": {"number": 7}}
+# Independently recorded expectations for all 15 active branch combinations.
+# direct users, exempt authors, routing for each of the four known accounts and other
+EXPECTED = {
+    (".github", "main"): ([F], [F], [(), (F,), (F,), (F,), (F,)]),
+    ("GOATech", "main"): ([F], [F], [(), (F,), (F,), (F,), (F,)]),
+    ("GOATech-web", "main"): ([], [], [(Y,), (F,), (F,Y), (F,Y), (F,Y)]),
+    ("GOATech-web", "develop"): ([F,Y], [], [(), (), (), (), ()]),
+    ("Rendix", "main"): ([], [], [(Y,), (F,), (F,), (F,), (F,)]),
+    ("Rendix", "staging"): ([], [], [(Y,), (F,), (F,), (F,), (F,)]),
+    ("Rendix", "develop"): ([F], [], [(), (), (), (), ()]),
+    ("Rendix", "change-requests"): (["*"], [], [(), (), (), (), ()]),
+    ("Rendix-sales", "main"): ([F,Y], [], [(Y,), (F,), (Y,), (Y,), (Y,)]),
+    ("SiteStudio", "main"): ([], [F], [(), (F,), (F,), (F,), (F,)]),
+    ("SiteStudio", "develop"): ([F], [F], [(), (F,), (F,), (F,), (F,)]),
+    ("R3ude-web", "main"): ([], [], [(U,), (U,), (O,), (U,), (U,)]),
+    ("R3ude-web", "develop"): ([U], [], [(), (), (), (), ()]),
+    ("Dance", "main"): ([U], [U], [(U,), (U,), (), (U,), (U,)]),
+    ("Dance-events", "main"): ([F,U], [F,U], [(), (U,), (), (U,), (U,)]),
+}
+
+
+def full(name):
+    return "GOATech-JP/" + name
+
+
+def user(name):
+    return {"login": name, "id": IDS[name]}
+
+
+def pr(base="main", author=OTHER, reviewers=(), **kw):
+    return dict(base={"ref": base}, head={"sha": SHA}, user=user(author),
+                requested_reviewers=[user(x) for x in reviewers], requested_teams=[],
+                state="open", draft=False, **kw)
+
+
+def review(name, state="APPROVED", sha=SHA):
+    return {"user": user(name), "state": state, "commit_id": sha}
 
 
 class FakeAPI:
-    """path（repos/ 以下の相対パス）をキーに、事前定義されたレスポンスを返す。"""
-
-    def __init__(self, responses=None, lists=None):
-        self.responses = responses or {}
-        self.lists = lists or {}
-        self.calls = []
+    def __init__(self, detail=None, reviews=(), permissions=None, prs=None):
+        self.detail = detail
+        self.reviews = list(reviews)
+        self.permissions = permissions or {}
+        self.prs = prs or {}
+        self.calls, self.write = [], []
 
     def get(self, path):
         self.calls.append(path)
-        return self.responses[path]
+        if path == "pulls/7":
+            return self.detail
+        if path.startswith("collaborators/"):
+            name = path.split("/")[1]
+            permission = self.permissions.get(name, "write")
+            if permission == "missing":
+                raise check.CheckError("404", 404)
+            return {"permission": permission, "user": user(name)}
+        raise AssertionError(path)
 
     def get_all(self, path):
         self.calls.append(path)
-        return self.lists.get(path, [])
+        if path == "pulls/7/reviews":
+            return self.reviews
+        return self.prs.get(path, [])
+
+    def request_reviewers(self, number, reviewers):
+        self.write.append((number, reviewers))
 
 
-def pr_payload(number=1, base="develop", action="opened"):
-    return {"action": action, "pull_request": {"number": number, "base": {"ref": base}}}
+def violations(findings):
+    return [x for x in findings if x.level == "violation"]
 
 
-def pr_detail(base="develop", author="alice", requested=(), teams=()):
-    return {
-        "base": {"ref": base},
-        "user": {"login": author},
-        "requested_reviewers": [{"login": u} for u in requested],
-        "requested_teams": [{"slug": t} for t in teams],
-    }
+def push(branch, actor=OTHER, **kw):
+    return dict(ref="refs/heads/"+branch, after=SHA,
+                commits=[{"id": SHA}], forced=False, deleted=False,
+                sender=user(actor)) | kw
 
 
-def review(user, state="APPROVED"):
-    return {"user": {"login": user}, "state": state}
+class PolicyMatrixTests(unittest.TestCase):
+    def test_all_15_rules_and_ids(self):
+        p = policy.load_policy()
+        self.assertEqual(len(p.rules), len(EXPECTED))
+        self.assertEqual(p.ids, {IDS[x]: x for x in (F,Y,U,O)})
+        for (repo, branch), (direct, exempt, routes) in EXPECTED.items():
+            r = p.rule(full(repo), branch)
+            with self.subTest(repo=repo, branch=branch):
+                self.assertEqual(r.direct, tuple(direct))
+                self.assertEqual(r.exempt, tuple(exempt))
+                for name, route in zip((F,Y,U,O,OTHER), routes):
+                    actor = p.actor(user(name))
+                    self.assertEqual(r.auto_reviewers(actor), route)
+                    count = len(route) if repo == "GOATech-web" and branch == "main" else int(bool(route))
+                    expected_named = route if repo == "GOATech-web" and branch == "main" else ()
+                    self.assertEqual(r.requirements(actor), (count,count,expected_named))
+
+    def test_push_matrix(self):
+        for (repo, branch), (direct, _, _) in EXPECTED.items():
+            for name in IDS:
+                with self.subTest(repo=repo, branch=branch, actor=name):
+                    expected = "*" in direct or name in direct
+                    actual = not violations(check.check_push(FakeAPI(), push(branch,name), full(repo)))
+                    self.assertEqual(actual, expected)
+
+    def test_review_matrix(self):
+        for (repo, branch), (_, _, routes) in EXPECTED.items():
+            for name, target in zip((F,Y,U,O,OTHER), routes):
+                with self.subTest(repo=repo, branch=branch, author=name):
+                    bad = check.check_pull_request(FakeAPI(pr(branch,name)),EVENT,full(repo))
+                    self.assertEqual(bool(violations(bad)), bool(target))
+                    good = check.check_pull_request(FakeAPI(pr(branch,name), [review(x) for x in target]),EVENT,full(repo))
+                    self.assertFalse(violations(good))
+
+    def test_unused_branch_is_protected_and_no_direct_push(self):
+        self.assertTrue(violations(check.check_push(FakeAPI(),push("develop",F),full("GOATech"))))
+        self.assertFalse(violations(check.check_pull_request(FakeAPI(pr("develop")),EVENT,full("GOATech"))))
+
+    def test_case_insensitive_and_stable_id(self):
+        p = policy.load_policy()
+        self.assertTrue(p.direct_allowed("goatech-jp/dance","main",{"id":IDS[U],"login":"changed-login"}))
+        self.assertFalse(p.direct_allowed(full("Dance"),"main",{"id":IDS[F],"login":U}))
+        self.assertFalse(p.direct_allowed(full("Dance"),"main",{"login":U}))
+        self.assertFalse(p.direct_allowed(full("Dance"),"main",{"id":True}))
+
+    def test_invalid_policy_fails_closed(self):
+        for content in ("version 1\n", "version 2\nuser x 1\nrule GOATech-JP/a main x 1 1 - *=x any\n"):
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp)/"p.txt"
+                path.write_text(content)
+                with self.assertRaises(policy.PolicyError):
+                    policy.load_policy(path)
 
 
-def push_event(branch, after="a" * 40, commits=None, forced=False, deleted=False, sender=None):
-    return {
-        "ref": f"refs/heads/{branch}",
-        "after": after,
-        "commits": commits if commits is not None else [{"id": after}],
-        "forced": forced,
-        "deleted": deleted,
-        "sender": sender,
-    }
+class ReviewTests(unittest.TestCase):
+    def check(self, detail, reviews=(), repo=".github", permissions=None):
+        return check.check_pull_request(FakeAPI(detail,reviews,permissions),EVENT,full(repo))
 
+    def test_requested_without_approval_fails(self):
+        v = violations(self.check(pr(reviewers=[F])))
+        self.assertEqual([x.operation for x in v], ["レビュー承認不足"])
 
-def pr_list(base, merged=True):
-    return [{"base": {"ref": base}, "merged_at": "2026-12-01T00:00:00Z" if merged else None}]
+    def test_history_substitutes_requested(self):
+        self.assertFalse(violations(self.check(pr(),[review(F)])))
 
+    def test_self_and_pending_dont_count(self):
+        for bad in ([review(OTHER)], [review(F,"PENDING")]):
+            self.assertTrue(violations(self.check(pr(),bad)))
 
-def levels(findings):
-    return [f.level for f in findings]
+    def test_stale_review_does_not_count(self):
+        self.assertTrue(violations(self.check(pr(),[review(F,sha=OLD)])))
 
+    def test_read_and_missing_permissions_do_not_count(self):
+        for permission in ("read","none","missing"):
+            self.assertTrue(violations(self.check(pr(),[review(F)],permissions={F:permission})))
 
-class PullRequestReviewerTests(unittest.TestCase):
-    def run_pr(self, detail, reviews=(), action="opened", base="develop"):
-        number = 7
-        api = FakeAPI(
-            responses={f"pulls/{number}": detail},
-            lists={f"pulls/{number}/reviews": list(reviews)},
-        )
-        return check.check_pull_request(api, pr_payload(number, base, action))
+    def test_latest_substantive_state(self):
+        self.assertFalse(violations(self.check(pr(),[review(F),review(F,"COMMENTED")])))
+        for state in ("DISMISSED","CHANGES_REQUESTED"):
+            self.assertTrue(violations(self.check(pr(),[review(F),review(F,state)])))
 
-    def test_feature_base_is_out_of_scope(self):
-        findings = self.run_pr(pr_detail(base="feature/x"), base="feature/x")
-        self.assertEqual(levels(findings), ["notice"])
-        self.assertIn("対象外", findings[0].message)
+    def test_blocking_change_request(self):
+        self.assertTrue(violations(self.check(pr(),[review(F),review(Y,"CHANGES_REQUESTED")])))
 
-    def test_no_reviewers_no_reviews_is_violation(self):  # 検証 No.10
-        findings = self.run_pr(pr_detail())
-        self.assertEqual(levels(findings), ["violation"])
-        self.assertEqual(findings[0].operation, "PR作成・更新時のレビュアー未指定")
+    def test_web_two_exact_reviewers(self):
+        for reviews in ([review(F)], [review(F),review(U)], [review(F),review(Y,sha=OLD)]):
+            self.assertTrue(violations(self.check(pr(),reviews,"GOATech-web")))
+        self.assertFalse(violations(self.check(pr(),[review(F),review(Y)],"GOATech-web")))
 
-    def test_one_requested_reviewer_passes(self):  # 検証 No.11
-        findings = self.run_pr(pr_detail(requested=["bob"]))
-        self.assertEqual(levels(findings), ["notice"])
+    def test_web_one_when_fujishiro_author(self):
+        self.assertFalse(violations(self.check(pr(author=F),[review(Y)],"GOATech-web")))
+        self.assertTrue(violations(self.check(pr(author=F),[review(U)],"GOATech-web")))
 
-    def test_requested_team_passes(self):
-        findings = self.run_pr(pr_detail(teams=["core"]))
-        self.assertEqual(levels(findings), ["notice"])
+    def test_draft_and_unmerged_close_ignored(self):
+        for change in ({"draft":True},{"state":"closed","merged":False}):
+            self.assertFalse(violations(self.check(pr()|change)))
 
-    def test_author_in_requested_reviewers_is_ignored(self):
-        findings = self.run_pr(pr_detail(author="alice", requested=["alice"]))
-        self.assertEqual(levels(findings), ["violation"])
+    def test_merged_pr_audited(self):
+        detail=pr()|{"state":"closed","merged":True}
+        self.assertTrue(violations(self.check(detail)))
 
-    def test_reviewed_but_no_longer_requested_passes(self):  # 検証 No.13
-        findings = self.run_pr(pr_detail(requested=[]), reviews=[review("bob")])
-        self.assertEqual(levels(findings), ["notice"])
+    def test_feature_target_ignored(self):
+        self.assertFalse(violations(self.check(pr("feature/x"))))
 
-    def test_all_reviewers_removed_without_review_is_violation(self):  # 検証 No.12
-        findings = self.run_pr(pr_detail(requested=[]), action="review_request_removed")
-        self.assertEqual(levels(findings), ["violation"])
-        self.assertEqual(findings[0].operation, "レビュアー指定解除後の未指定")
+    def test_unidentified_author_fails(self):
+        with self.assertRaises(check.CheckError):
+            self.check(pr()|{"user":{"login":F}})
 
-    def test_author_review_does_not_count(self):
-        findings = self.run_pr(pr_detail(author="alice"), reviews=[review("alice")])
-        self.assertEqual(levels(findings), ["violation"])
-
-    def test_pending_review_does_not_count(self):
-        findings = self.run_pr(pr_detail(), reviews=[review("bob", state="PENDING")])
-        self.assertEqual(levels(findings), ["violation"])
-
-    def test_staging_and_main_also_require_reviewer(self):
-        for base in ("change-requests", "staging", "main"):
-            findings = self.run_pr(pr_detail(base=base), base=base)
-            self.assertEqual(levels(findings), ["violation"], base)
-
-    def test_closed_action_is_skipped_by_dispatcher(self):
-        api = FakeAPI()
-        event = pr_payload(action="closed")
-        self.assertEqual(check.run_checks("pull_request", event, api), [])
-        self.assertEqual(api.calls, [])
+    def test_review_event_dispatch(self):
+        with patch.dict(os.environ,{"GITHUB_REPOSITORY":full(".github")}):
+            self.assertFalse(violations(check.run_checks("pull_request_review",EVENT,FakeAPI(pr(),[review(F)]))))
 
 
 class PushTests(unittest.TestCase):
-    def test_feature_push_is_out_of_scope(self):  # 検証 No.4 相当（判定対象外）
-        api = FakeAPI()
-        findings = check.check_push(api, push_event("feature/x"))
-        self.assertEqual(findings, [])
-        self.assertEqual(api.calls, [])
+    def test_all_integration_force_push_rejected_even_allowlisted(self):
+        for branch in policy.INTEGRATION_BRANCHES:
+            self.assertTrue(violations(check.check_push(FakeAPI(),push(branch,F,forced=True),full("Rendix"))))
 
-    def test_develop_normal_push_is_allowed(self):  # 検証 No.1
-        api = FakeAPI()
-        findings = check.check_push(api, push_event("develop"))
-        self.assertEqual(levels(findings), ["notice"])
-        self.assertEqual(api.calls, [])  # develop は直接Push可のためAPIを呼ばない
+    def test_missing_flags_fail_closed(self):
+        for name in ("forced","deleted"):
+            e=push("main",F); del e[name]
+            with self.assertRaises(check.CheckError):
+                check.check_push(FakeAPI(),e,full(".github"))
 
-    def test_develop_force_push_is_violation(self):  # 検証 No.9
-        findings = check.check_push(FakeAPI(), push_event("develop", forced=True))
-        self.assertEqual(levels(findings), ["violation"])
-        self.assertEqual(findings[0].operation, "Force Push")
+    def test_all_integration_deletions_rejected(self):
+        for branch in policy.INTEGRATION_BRANCHES:
+            self.assertTrue(violations(check.check_delete({"ref_type":"branch","ref":branch})))
 
-    def test_staging_force_push_reports_force_and_direct_when_no_pr(self):
-        sha = "a" * 40
-        api = FakeAPI(lists={f"commits/{sha}/pulls": []})
-        findings = check.check_push(api, push_event("staging", after=sha, forced=True))
-        self.assertEqual([f.operation for f in findings], ["Force Push", "直接Push"])
+    def test_deleted_push_handled_separately(self):
+        self.assertEqual(check.check_push(FakeAPI(),push("main",F,deleted=True),full(".github")),[])
 
-    def test_direct_push_to_staging_is_violation(self):  # 検証 No.2
-        sha = "b" * 40
-        api = FakeAPI(lists={f"commits/{sha}/pulls": []})
-        findings = check.check_push(api, push_event("staging", after=sha, commits=[{"id": sha}]))
-        self.assertEqual(levels(findings), ["violation"])
-        self.assertEqual(findings[0].operation, "直接Push")
+    def test_feature_and_tag_ignored(self):
+        self.assertFalse(check.check_push(FakeAPI(),push("feature/x"),full("Rendix")))
+        self.assertFalse(check.check_delete({"ref_type":"tag","ref":"main"}))
 
-    def test_direct_push_to_main_is_violation(self):  # 検証 No.3
-        sha = "c" * 40
-        api = FakeAPI(lists={f"commits/{sha}/pulls": pr_list("develop")})  # 別ブランチ宛てのPRは対象外
-        findings = check.check_push(api, push_event("main", after=sha, commits=[{"id": sha}]))
-        self.assertEqual(levels(findings), ["violation"])
+    def test_pr_merge_detected(self):
+        summary={"merged_at":"now","base":{"ref":"main"}}
+        api=FakeAPI(prs={f"commits/{SHA}/pulls":[summary]})
+        self.assertFalse(violations(check.check_push(api,push("main",OTHER),full("Rendix"))))
 
-    def test_merge_commit_via_pr_is_allowed(self):  # 検証 No.14（Merge Commit）
-        merge = "d" * 40
-        feature = "e" * 40
-        api = FakeAPI(
-            lists={
-                f"commits/{merge}/pulls": pr_list("main"),
-                f"commits/{feature}/pulls": pr_list("main"),
-            }
-        )
-        event = push_event("main", after=merge, commits=[{"id": feature}, {"id": merge}])
-        findings = check.check_push(api, event)
-        self.assertEqual(levels(findings), ["notice"])
+    def test_wrong_target_or_unmerged_fails(self):
+        for summary in ({"merged_at":None,"base":{"ref":"main"}},{"merged_at":"now","base":{"ref":"develop"}}):
+            api=FakeAPI(prs={f"commits/{SHA}/pulls":[summary]})
+            self.assertTrue(violations(check.check_push(api,push("main",OTHER),full("Rendix"))))
 
-    def test_squash_merge_via_pr_is_allowed(self):  # 検証 No.14（Squash）
-        squash = "f" * 40
-        api = FakeAPI(lists={f"commits/{squash}/pulls": pr_list("staging")})
-        findings = check.check_push(api, push_event("staging", after=squash, commits=[{"id": squash}]))
-        self.assertEqual(levels(findings), ["notice"])
+    def test_mixed_commits_not_authorized(self):
+        summary={"merged_at":"now","base":{"ref":"main"}}
+        api=FakeAPI(prs={f"commits/{OLD}/pulls":[summary]})
+        self.assertTrue(violations(check.check_push(api,push("main",OTHER,commits=[{"id":OLD},{"id":SHA}]),full("Rendix"))))
 
-    def test_mixed_association_is_uncertain_warning(self):
-        a, b = "1" * 40, "2" * 40
-        api = FakeAPI(
-            lists={
-                f"commits/{a}/pulls": pr_list("staging"),
-                f"commits/{b}/pulls": [],
-            }
-        )
-        findings = check.check_push(api, push_event("staging", after=b, commits=[{"id": a}, {"id": b}]))
-        self.assertEqual(levels(findings), ["warning"])
+    def test_truncated_marks_uncertainty(self):
+        summary={"merged_at":"now","base":{"ref":"main"}}
+        api=FakeAPI(prs={f"commits/{SHA}/pulls":[summary]})
+        result=check.check_push(api,push("main",OTHER,commits=[{"id":SHA}]*20),full("Rendix"))
+        self.assertEqual(result[0].level,"warning")
 
-    def test_pr_not_merged_does_not_count(self):
-        sha = "3" * 40
-        api = FakeAPI(lists={f"commits/{sha}/pulls": pr_list("staging", merged=False)})
-        findings = check.check_push(api, push_event("staging", after=sha, commits=[{"id": sha}]))
-        self.assertEqual(levels(findings), ["violation"])
-
-    def test_truncated_commit_list_checks_only_after(self):
-        after = "4" * 40
-        commits = [{"id": str(i) * 40} for i in range(check.PUSH_COMMITS_PAYLOAD_LIMIT)]
-        api = FakeAPI(lists={f"commits/{after}/pulls": pr_list("main")})
-        event = push_event("main", after=after, commits=commits)
-        findings = check.check_push(api, event)
-        self.assertEqual(api.calls, [f"commits/{after}/pulls"])
-        self.assertEqual(levels(findings), ["notice"])
-
-    def test_deleted_push_is_left_to_delete_event(self):  # 二重報告を避ける
-        api = FakeAPI()
-        self.assertEqual(check.check_push(api, push_event("main", deleted=True)), [])
-        self.assertEqual(api.calls, [])
-
-    def test_tag_push_is_ignored(self):
-        event = {"ref": "refs/tags/v1.0.0", "after": "5" * 40, "commits": [], "forced": False}
-        self.assertEqual(check.check_push(FakeAPI(), event), [])
+    def test_commit_author_does_not_replace_sender(self):
+        e=push("main",OTHER,commits=[{"id":SHA,"author":user(F)}])
+        self.assertTrue(violations(check.check_push(FakeAPI(),e,full(".github"))))
 
 
-class MainPushExceptionTests(unittest.TestCase):
-    def setUp(self):
-        self.temp_dir = tempfile.TemporaryDirectory()
-        self.policy_path = os.path.join(self.temp_dir.name, "policy.txt")
-        with open(self.policy_path, "w", encoding="utf-8") as fh:
-            fh.write(
-                "user_id 107539810\n"
-                "repository GOATech-JP/GOATech\n"
-                "repository GOATech-JP/Rendix-sales\n"
-                "repository GOATech-JP/Dance\n"
-                "repository GOATech-JP/Dance-events\n"
-            )
-        self.policy_patch = patch.object(check, "POLICY_PATH", self.policy_path)
-        self.policy_patch.start()
+class AssignmentTests(unittest.TestCase):
+    def test_routes(self):
+        for (repo,branch),(_,_,routes) in EXPECTED.items():
+            for actor, target in zip((F,Y,U,O,OTHER),routes):
+                with self.subTest(repo=repo,branch=branch,actor=actor):
+                    api=FakeAPI(pr(branch,actor))
+                    status,actual=assign_reviewers.assign(api,EVENT,full(repo))
+                    self.assertEqual(actual,list(target))
+                    self.assertEqual(api.write,[(7,list(target))] if target else [])
 
-    def tearDown(self):
-        self.policy_patch.stop()
-        self.temp_dir.cleanup()
+    def test_keeps_manual_and_requests_only_missing(self):
+        api=FakeAPI(pr(reviewers=[F,O]))
+        self.assertEqual(assign_reviewers.assign(api,EVENT,full("GOATech-web")),("requested",[Y]))
+        self.assertEqual(api.write,[(7,[Y])])
 
-    def run_push(self, event, repository="GOATech-JP/GOATech", prs=()):
-        sha = event["after"]
-        api = FakeAPI(lists={f"commits/{sha}/pulls": list(prs)})
-        return check.check_push(api, event, repository)
+    def test_history_not_re_requested(self):
+        api=FakeAPI(pr(),[review(F,"COMMENTED")])
+        self.assertEqual(assign_reviewers.assign(api,EVENT,full(".github"))[1],[])
+        self.assertEqual(api.write,[])
 
-    def authorized_sender(self):
-        return {"id": 107539810, "login": "ryu1998"}
+    def test_skip_on_draft_closed_unrelated_event(self):
+        for event,detail in ((EVENT,pr()|{"draft":True}),(EVENT,pr()|{"state":"closed"}),({"action":"synchronize"},pr())):
+            api=FakeAPI(detail)
+            assign_reviewers.assign(api,event,full(".github"))
+            self.assertFalse(api.write)
 
-    def test_allowed_user_direct_push_to_target_main_uses_exception(self):
-        for repository in (
-            "GOATech-JP/GOATech",
-            "GOATech-JP/Rendix-sales",
-            "GOATech-JP/Dance",
-            "GOATech-JP/Dance-events",
-        ):
-            findings = self.run_push(
-                push_event("main", sender=self.authorized_sender()), repository=repository
-            )
-            self.assertEqual(levels(findings), ["notice"], repository)
-            self.assertEqual(findings[0].operation, "直接Push例外", repository)
-            self.assertIn(
-                f"{repository} / main / 実行者 ID 107539810", findings[0].message
-            )
+    def test_read_permission_fails_without_write(self):
+        api=FakeAPI(pr(),permissions={F:"read"})
+        with self.assertRaises(check.CheckError):
+            assign_reviewers.assign(api,EVENT,full(".github"))
+        self.assertFalse(api.write)
 
-    def test_other_user_direct_push_to_target_main_is_violation(self):
-        findings = self.run_push(push_event("main", sender={"id": 42, "login": "other"}))
-        self.assertEqual(levels(findings), ["violation"])
+    def test_retargeted_pr_skips_write(self):
+        class ChangingAPI(FakeAPI):
+            def get(self,path):
+                if path=="pulls/7" and self.calls.count(path):
+                    return pr("develop")
+                return super().get(path)
+        api=ChangingAPI(pr())
+        self.assertEqual(assign_reviewers.assign(api,EVENT,full(".github"))[1],[])
+        self.assertFalse(api.write)
 
-    def test_allowed_user_direct_push_to_out_of_scope_repository_is_violation(self):
-        findings = self.run_push(
-            push_event("main", sender=self.authorized_sender()), repository="GOATech-JP/GOATech-web"
-        )
-        self.assertEqual(levels(findings), ["violation"])
-
-    def test_allowed_user_direct_push_to_staging_is_violation(self):
-        findings = self.run_push(push_event("staging", sender=self.authorized_sender()))
-        self.assertEqual(levels(findings), ["violation"])
-
-    def test_force_push_is_a_violation_even_for_allowed_user(self):
-        for branch in check.INTEGRATION_BRANCHES:
-            findings = self.run_push(
-                push_event(branch, forced=True, sender=self.authorized_sender())
-            )
-            self.assertIn("violation", levels(findings), branch)
-            self.assertIn("Force Push", [finding.operation for finding in findings], branch)
-
-    def test_delete_is_not_allowed_by_push_exception(self):
-        self.assertEqual(
-            self.run_push(push_event("main", deleted=True, sender=self.authorized_sender())),
-            [],
-        )
-        findings = check.check_delete({"ref_type": "branch", "ref": "main"})
-        self.assertEqual(levels(findings), ["violation"])
-
-    def test_commit_author_does_not_replace_push_sender_identity(self):
-        sha = "7" * 40
-        event = push_event(
-            "main",
-            after=sha,
-            commits=[{"id": sha, "author": {"name": "藤城"}}],
-            sender={"id": 42, "login": "other"},
-        )
-        self.assertEqual(levels(self.run_push(event)), ["violation"])
-
-    def test_missing_push_sender_does_not_apply_exception(self):
-        self.assertEqual(levels(self.run_push(push_event("main"))), ["violation"])
-        self.assertEqual(
-            levels(self.run_push(push_event("main", sender={"login": "ryu1998"}))),
-            ["violation"],
-        )
-
-    def test_missing_force_or_delete_flag_does_not_apply_exception(self):
-        for flag in ("forced", "deleted"):
-            event = push_event("main", sender=self.authorized_sender())
-            del event[flag]
-            self.assertEqual(levels(self.run_push(event)), ["violation"], flag)
-
-    def test_mixed_pr_and_direct_commits_require_exception_on_target_main(self):
-        merged_sha = "9" * 40
-        direct_sha = "a" * 40
-        event = push_event(
-            "main",
-            after=direct_sha,
-            commits=[{"id": merged_sha}, {"id": direct_sha}],
-            sender={"id": 42, "login": "other"},
-        )
-        api = FakeAPI(
-            lists={
-                f"commits/{merged_sha}/pulls": pr_list("main"),
-                f"commits/{direct_sha}/pulls": [],
-            }
-        )
-        findings = check.check_push(api, event, "GOATech-JP/GOATech")
-        self.assertEqual(levels(findings), ["violation"])
-
-    def test_authorized_user_exception_applies_to_mixed_push_on_target_main(self):
-        merged_sha = "b" * 40
-        direct_sha = "c" * 40
-        event = push_event(
-            "main",
-            after=direct_sha,
-            commits=[{"id": merged_sha}, {"id": direct_sha}],
-            sender=self.authorized_sender(),
-        )
-        api = FakeAPI(
-            lists={
-                f"commits/{merged_sha}/pulls": pr_list("main"),
-                f"commits/{direct_sha}/pulls": [],
-            }
-        )
-        findings = check.check_push(api, event, "GOATech-JP/GOATech")
-        self.assertEqual(levels(findings), ["notice"])
-        self.assertEqual(findings[0].operation, "直接Push例外")
-
-    def test_pr_merge_keeps_existing_behavior(self):
-        sha = "8" * 40
-        findings = self.run_push(
-            push_event("main", after=sha, sender=self.authorized_sender()), prs=pr_list("main")
-        )
-        self.assertEqual(levels(findings), ["notice"])
-        self.assertNotEqual(findings[0].operation, "直接Push例外")
-
-    def test_exception_is_written_to_job_summary(self):
-        findings = self.run_push(push_event("main", sender=self.authorized_sender()))
-        summary = os.path.join(self.temp_dir.name, "summary.md")
-        with patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": summary}):
-            check.report(findings, "GOATech-JP/GOATech")
-        with open(summary, encoding="utf-8") as fh:
-            content = fh.read()
-        self.assertIn("GOATech-JP/GOATech / main / 実行者 ID 107539810", content)
-        self.assertIn("許可ユーザーによる通常Pushの例外", content)
-
-
-class DeleteTests(unittest.TestCase):
-    def test_integration_branch_deletion_is_violation(self):  # 検証 No.5〜7
-        for branch in ("develop", "change-requests", "staging", "main"):
-            findings = check.check_delete({"ref_type": "branch", "ref": branch})
-            self.assertEqual(levels(findings), ["violation"], branch)
-
-    def test_feature_deletion_is_allowed(self):  # 検証 No.8
-        self.assertEqual(check.check_delete({"ref_type": "branch", "ref": "feature/x"}), [])
-
-    def test_tag_deletion_is_ignored(self):
-        self.assertEqual(check.check_delete({"ref_type": "tag", "ref": "main"}), [])
-
-
-class ReportingTests(unittest.TestCase):
     def test_annotation_escaping(self):
-        self.assertEqual(check.escape_annotation("a%b\nc\rd"), "a%25b%0Ac%0Dd")
+        self.assertEqual(check.escape_annotation("a%b\nc\rd"),"a%25b%0Ac%0Dd")
 
 
 if __name__ == "__main__":
