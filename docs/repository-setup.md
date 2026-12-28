@@ -121,7 +121,7 @@ git config --local branch-governance.allow-main-direct-push true
 git config --local --unset branch-governance.allow-main-direct-push
 ```
 
-- 設定は対象リポジトリのローカルGit設定にのみ保存し、他のリポジトリへ適用しません。
+- 設定は対象リポジトリのローカルGit設定にのみ保存し、他のリポジトリへ適用しません。Hookはpre-pushに渡された実際のPush先URL（`pushurl`を含む）で対象リポジトリを判定します。
 - HookはGitHubの認証ユーザーを確認できません。ローカル設定は認証・本人確認ではなく、最終判定はGitHub ActionsがPushイベントの実行者IDで行います。
 - 対象外リポジトリ、ブランチ削除、非Fast-forward Pushには例外を適用しません。mainの新規作成も許可する場合、最終的な実行者確認はGitHub Actionsが行います。
 - Git Hooksは事前拒否の補助であり、`--no-verify`やHook未導入の環境を防げない点は従来どおりです。

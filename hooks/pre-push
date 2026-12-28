@@ -13,6 +13,7 @@
 #   - feature 等の統合ブランチ以外へのPush・削除
 #
 # 判定は git が標準入力で渡す「リモートの ref 名」と「SHA」で行う。
+# main例外の対象リポジトリは pre-push の第2引数（実際のPush先URL）で確認する。
 # チェックアウト中のローカルブランチ名では判定しない。
 # main の例外はリポジトリ単位のローカル設定で有効化できるが、本人確認は行わない。
 #
@@ -47,7 +48,7 @@ is_local_main_exception_enabled() {
 
 is_exception_repository() {
     [ -f "$POLICY_FILE" ] || return 1
-    remote_url=$(git config --local --get remote.origin.url 2>/dev/null || true)
+    remote_url=$1
     case "$remote_url" in
         https://github.com/*|ssh://git@github.com/*) repository=${remote_url#*github.com/} ;;
         git@github.com:*) repository=${remote_url#git@github.com:} ;;
@@ -106,7 +107,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         # 新規作成（リモートに存在しない）
         if is_direct_push_forbidden "$branch"; then
             if [ "$branch" = "main" ] && is_local_main_exception_enabled; then
-                if is_exception_repository; then
+                if is_exception_repository "$2"; then
                     continue
                 fi
                 add_violation "$branch" "例外設定" \
@@ -134,7 +135,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
 
     if is_direct_push_forbidden "$branch"; then
         if [ "$branch" = "main" ] && is_local_main_exception_enabled; then
-            if ! is_exception_repository; then
+            if ! is_exception_repository "$2"; then
                 add_violation "$branch" "例外設定" \
                     "main 直接Pushの例外設定は許可対象リポジトリでのみ使用できます。" \
                     "対象リポジトリを確認するか、branch-governance.allow-main-direct-push 設定を解除してください。"

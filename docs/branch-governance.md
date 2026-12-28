@@ -94,7 +94,7 @@ Actions は失敗（赤）として違反を報告します。自動 Revert、�
 | develop / change-requests / staging / main への非 Fast-forward Push | 拒否 |
 
 - 複数 ref を同時に Push した場合、1つでも違反があれば Push 全体を中止します。
-- ローカル例外設定は対象リポジトリで `git config --local branch-governance.allow-main-direct-push true` として明示します。導入スクリプトが共通ポリシーをHookと同じhooksディレクトリへ配置し、GitHubの`origin`が許可リポジトリであることも確認します。対象外リポジトリで設定した場合は拒否します。
+- ローカル例外設定は対象リポジトリで `git config --local branch-governance.allow-main-direct-push true` として明示します。導入スクリプトが共通ポリシーをHookと同じhooksディレクトリへ配置し、pre-pushに渡された実際のリモートURLが許可リポジトリであることを確認します。`origin`の設定URLではなく、Push先URL（`pushurl`を含む）を判定します。対象外リポジトリへのPushは拒否します。
 - HookはGitHubの認証ユーザーを識別できないため、ローカル設定は事前拒否を緩和するだけです。本人確認を含む最終判定はGitHub Actionsが行います。設定を解除する場合は `git config --local --unset branch-governance.allow-main-direct-push` を実行します。
 - ブランチ削除と非Fast-forwardは例外設定より先に拒否します。ローカルHookでForce Pushかどうかを完全には識別できないため、ActionsのPushイベント判定を最終判定とします。
 - 既存の pre-push フックは削除しません。導入時に `pre-push.local` へ退避し、本フックのチェック通過後に実行します。

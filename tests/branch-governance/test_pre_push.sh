@@ -13,6 +13,7 @@ trap 'rm -rf "$WORK"' EXIT
 PASS=0
 FAIL=0
 ZERO=0000000000000000000000000000000000000000
+PUSH_URL=https://example.invalid/repo.git
 
 git_c() {
     git -c user.name=test -c user.email=test@example.com "$@"
@@ -51,7 +52,7 @@ check() {
     for line in "$@"; do
         printf '%s\n' "$line" >> "$input"
     done
-    sh "$HOOK" origin "https://example.invalid/repo.git" < "$input" > "$WORK/out" 2>&1
+    sh "$HOOK" origin "$PUSH_URL" < "$input" > "$WORK/out" 2>&1
     actual=$?
     if [ "$actual" -eq "$expected" ]; then
         PASS=$((PASS + 1))
@@ -75,6 +76,7 @@ check "main への直接Push は拒否" 1 "refs/heads/main $C3 refs/heads/main $
 echo "== main へのリポジトリ単位のローカル例外"
 git remote add origin https://github.com/GOATech-JP/GOATech.git
 git config --local branch-governance.allow-main-direct-push true
+PUSH_URL=https://github.com/GOATech-JP/GOATech.git
 check "許可対象リポジトリで例外設定があるmain通常Pushは許可" 0 \
     "refs/heads/main $C3 refs/heads/main $C2"
 check "例外設定があってもmainの非Fast-forwardは拒否" 1 \
@@ -84,13 +86,26 @@ check "例外設定があってもmainの削除は拒否" 1 \
 check "許可対象リポジトリで例外設定があればmainの新規作成を許可" 0 \
     "refs/heads/main $C3 refs/heads/main $ZERO"
 
+echo "== 実際のPush URLを使い、origin URLに依存しない"
 git remote set-url origin https://github.com/GOATech-JP/GOATech-web.git
+git remote set-url --push origin https://github.com/GOATech-JP/GOATech.git
+PUSH_URL=$(git remote get-url --push origin)
+check "origin URLが対象外でも対象のpushurlなら例外を許可" 0 \
+    "refs/heads/main $C3 refs/heads/main $C2"
+git remote set-url --push origin https://github.com/GOATech-JP/GOATech-web.git
+PUSH_URL=$(git remote get-url --push origin)
+check "origin URLが対象内でも対象外のpushurlなら例外を拒否" 1 \
+    "refs/heads/main $C3 refs/heads/main $C2"
+
+git remote set-url origin https://github.com/GOATech-JP/GOATech.git
+PUSH_URL=https://github.com/GOATech-JP/GOATech-web.git
 check "対象外リポジトリで例外設定を使うと拒否" 1 \
     "refs/heads/main $C3 refs/heads/main $C2"
 git config --local --unset branch-governance.allow-main-direct-push
 check "対象外リポジトリで例外設定なしのmain直接Pushも拒否" 1 \
     "refs/heads/main $C3 refs/heads/main $C2"
 git remote set-url origin https://github.com/GOATech-JP/GOATech.git
+PUSH_URL=https://github.com/GOATech-JP/GOATech.git
 
 echo "== 導入スクリプトが共通ポリシーをHookと同じ場所へ配置"
 INSTALL_REPO="$WORK/install-repo"
@@ -105,7 +120,8 @@ fi
 git -C "$INSTALL_REPO" config --local branch-governance.allow-main-direct-push true
 printf 'refs/heads/main %s refs/heads/main %s\n' "$C3" "$C2" > "$WORK/install-stdin"
 cd "$INSTALL_REPO" || exit 1
-sh "$INSTALL_REPO/.git/hooks/pre-push" origin url < "$WORK/install-stdin" > "$WORK/out" 2>&1
+sh "$INSTALL_REPO/.git/hooks/pre-push" origin https://github.com/GOATech-JP/GOATech.git \
+    < "$WORK/install-stdin" > "$WORK/out" 2>&1
 if [ $? -eq 0 ]; then
     PASS=$((PASS + 1)); echo "  PASS  導入済みHookがローカル例外設定を適用"
 else
