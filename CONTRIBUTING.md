@@ -6,30 +6,38 @@ GOATech-JP Organizationにおける共通の変更ルールを定義します。
 
 ## 基本方針
 
-- `main` ブランチへ直接変更を行わない
+- `main` ブランチへの変更は原則Pull Request経由とする（定義された事業・資料管理用リポジトリの例外を除く）
 - `staging` ブランチへ直接変更を行わない
 - 原則として作業ブランチを作成する
-- `staging` / `main` への変更はPull Request経由でマージする（`develop` は直接Push可）
+- `staging` への変更はPull Request経由でマージする（`develop` は直接Push可）
 - 1つのPull Requestには1つの目的を持たせる
 - Secret、認証情報、個人情報をCommitしない
 - 新規リポジトリ作成時はリポジトリ名を [docs/repository-naming.md](docs/repository-naming.md) の規則に従う
 - リポジトリ名を変更する場合は、影響範囲の確認と関係者への周知を行う
+
+## デフォルトブランチ
+
+- 事業・資料管理用の `GOATech` / `Rendix-sales` / `Dance` / `Dance-events` は `main` を使用します。
+- アプリケーション開発用リポジトリでは原則 `develop` を使用します。既存リポジトリの設定は一律に変更しません。
+- GitHub上の設定変更前後の確認手順は [docs/repository-setup.md](docs/repository-setup.md) を参照してください。
 
 ## 統合ブランチ
 
 `develop` / `change-requests` / `staging` / `main` を**統合ブランチ**と定義します。
 
 | ルール | develop | change-requests | staging | main | その他 |
-|---|---|---|---|---|
+|---|---|---|---|---|---|
 | ブランチ削除 | 禁止 | 禁止 | 禁止 | 禁止 | 許可 |
-| 直接Push | 許可 | 許可 | 禁止 | 禁止 | 許可 |
+| 直接Push | 許可 | 許可 | 禁止 | 原則禁止（事業・資料管理用の例外あり） | 許可 |
 | Force Push | 禁止 | 禁止 | 禁止 | 禁止 | 制限なし |
 | PR作成時のレビュアー指定 | 1人以上 | 1人以上 | 1人以上 | 1人以上 | 任意 |
-| PR経由での変更 | 任意 | 任意 | 必須 | 必須 | 任意 |
+| PR経由での変更 | 任意 | 任意 | 必須 | 原則必須（事業・資料管理用の例外あり） | 任意 |
 
 - PRに関するルールは、マージ先（base branch）が統合ブランチの場合に適用します。
 - レビュアー1人以上の指定を必須とします。Approve の必須化は現時点では要求しません。
 - 統合ブランチの新規作成は不要です。
+- `GOATech` / `Rendix-sales` / `Dance` / `Dance-events` に限り、共通ポリシーに登録されたユーザーIDによる `main` への通常Pushを許可します。対象・IDは [hooks/branch-governance-policy.txt](hooks/branch-governance-policy.txt) で一元管理します。
+- 上記の例外は `staging`、ブランチ削除、Force Push、PRのレビュアー指定には適用しません。ActionsはPushイベントの実行者IDで検証します。
 
 ## Branch
 
@@ -44,7 +52,7 @@ GOATech-JP Organizationにおける共通の変更ルールを定義します。
 - 統合ブランチ（`develop` / `change-requests` / `staging` / `main`）宛てのPRには、レビュアーを**1人以上指定**してください。
 - レビュアーは PR 作成時に指定してください。レビュー提出後にレビュアーが一覧から外れても問題ありません（レビュー済みとして扱われます）。
 - PRテンプレートのチェックリストを確認してください。
-- マージ方式（Merge Commit / Squash Merge / Rebase Merge）は問いませんが、`staging` / `main` への変更は必ずPRのマージで行ってください。
+- マージ方式（Merge Commit / Squash Merge / Rebase Merge）は問いませんが、`staging` への変更と、例外対象外リポジトリの `main` への変更はPRのマージで行ってください。
 
 ## Git Hooks の導入
 
@@ -64,9 +72,11 @@ Git Hooks は `--no-verify` で回避できるほか、導入していない環�
 |---|---|
 | PR作成・更新時のレビュアー未指定 | develop / change-requests / staging / main 宛てPR |
 | レビュアー指定解除後の未指定 | develop / change-requests / staging / main 宛てPR |
-| PRを経由しない直接Push | staging / main |
+| PRを経由しない直接Push | staging / main（mainは定義済み例外を除く） |
 | 統合ブランチの削除 | develop / change-requests / staging / main |
 | Force Push | develop / change-requests / staging / main |
+
+`GOATech` / `Rendix-sales` / `Dance` / `Dance-events` の `main` への直接Push例外は、共通ポリシーに登録されたユーザーIDの通常Pushに限ります。対象リポジトリ・ユーザーID・ブランチ・例外適用結果はJob Summaryで確認できます。
 
 違反はチェックの失敗（赤）として検知されます。**Actions は違反を検知するのみで、Push・マージ・ブランチの取り消しは行いません。**
 違反を検知した場合は、後述の「違反発生時の対応」に従ってください。

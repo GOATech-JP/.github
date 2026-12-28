@@ -11,8 +11,9 @@
 
 ## 1. 既存リポジトリへの適用
 
-対象: GOATech / GOATech-web / Rendix / Rendix-sales / R3ude-web / SiteStudio など。
+対象: GOATech / GOATech-web / Rendix / Rendix-sales / Dance / Dance-events / R3ude-web / SiteStudio など。
 リポジトリ名の正式名称・接尾辞は [repository-naming.md](repository-naming.md) を確認してください。
+事業・資料管理用リポジトリの例外は [branch-governance.md](branch-governance.md) の規定対象に限ります。
 **1つずつ**適用し、動作を確認してから次へ進んでください。
 
 ### 1-1. 既存設定との競合を確認する
@@ -67,15 +68,65 @@ sh <.github のパス>/scripts/setup-hooks.sh
 
 1. [repository-naming.md](repository-naming.md) を参照し、正式名称、用途、接尾辞、リポジトリ分割方針を確認する。
 2. 命名規則に従ってリポジトリ名を決定し、GitHub で新規リポジトリを作成する。
-3. 作成時に Workflow Template から **Branch Governance** を選択する（または `.github/workflows/branch-governance.yml` を手動で追加する）。
-4. 統合ブランチ（`develop` / `change-requests` / `staging` / `main`）のうち必要なものを作成する。
+3. デフォルトブランチ方針（§2-2）を確認し、リポジトリ作成時に適切なブランチを選択する。
+4. 作成時に Workflow Template から **Branch Governance** を選択する（または `.github/workflows/branch-governance.yml` を手動で追加する）。
+5. 統合ブランチ（`develop` / `change-requests` / `staging` / `main`）のうち必要なものを作成する。
    **統合ブランチの新規作成は必須ではありません。** 存在しない統合ブランチを無理に作る必要はありません。
-   なお、リモートに存在しないブランチを直接作成する操作（`staging` / `main`）は Hook で拒否されます。
-5. 開発者全員が §1-4 の Hook を導入する。
-6. `CONTRIBUTING.md` を確認し、リポジトリ固有の規約と矛盾がないか確認する。
-7. §4 のチェックリストを確認する。
+   なお、リモートに存在しない `staging` はHookで拒否されます。`main` の作成は許可対象リポジトリでローカル例外設定を有効にした場合のみHookを通過し、Actionsが実際の実行者を判定します。
+6. 開発者全員が §1-4 の Hook を導入する。
+7. 対象4リポジトリで許可ユーザーのローカル例外を使う場合は、§2-3 を参照する。
+8. `CONTRIBUTING.md` を確認し、リポジトリ固有の規約と矛盾がないか確認する。
+9. §4 のチェックリストを確認する。
 
-## 2-1. リポジトリ名変更時の確認
+## 2-2. デフォルトブランチの方針・変更手順
+
+### 方針
+
+- `GOATech-JP/GOATech`、`GOATech-JP/Rendix-sales`、`GOATech-JP/Dance`、`GOATech-JP/Dance-events` は `main` をデフォルトブランチとします。
+- アプリケーション開発用リポジトリでは原則 `develop` を使用します。
+- 対象外の既存リポジトリの設定は今回変更しません。
+- デフォルトブランチは各リポジトリのGitHub設定で管理します。この文書によってGitHub上の設定が自動変更されることはありません。
+
+### 変更前の確認
+
+`main` と `develop` の切り替えを行う場合は、設定変更前に次を確認し、関係者と合意してください。
+
+- `main` と `develop` の差分、各ブランチの最新状態、未反映の変更
+- 既存PRのbase/head、レビュー状況、マージ先への影響
+- GitHub Actionsやその他CI/CDの起動条件、デフォルトブランチ上のWorkflow
+- デプロイ、公開サイト、Webhook、外部サービスや連携先が参照するブランチ
+- 作業者・運用担当者への周知が必要な手順やリンク
+
+差分・既存PR・CI/CD・外部サービスの影響が解消されていない場合は、デフォルトブランチを変更せず、先に調整します。
+
+### GitHub設定の変更と確認
+
+1. 対象リポジトリの **Settings → General → Default branch** を開きます。
+2. 変更先ブランチを選択し、GitHubの確認画面に従って変更します。ブランチ自体の削除・改名はしません。
+3. **Settings → General** で新しいデフォルトブランチが表示されることを確認します。
+4. PR作成時の既定base、Actions/CI/CDの起動、デプロイと外部連携を確認します。
+5. 必要な関係者へ変更完了を周知し、リポジトリ固有の手順・リンクも更新します。
+
+## 2-3. main直接Push例外のローカル設定
+
+共通ポリシー（[hooks/branch-governance-policy.txt](../hooks/branch-governance-policy.txt)）に登録された許可対象4リポジトリで、許可ユーザーが日常の通常Pushを行う場合に限り、対象リポジトリのローカル設定でHookの直接Push拒否を緩和できます。
+
+```sh
+git config --local branch-governance.allow-main-direct-push true
+```
+
+不要になった場合は設定を解除します。
+
+```sh
+git config --local --unset branch-governance.allow-main-direct-push
+```
+
+- 設定は対象リポジトリのローカルGit設定にのみ保存し、他のリポジトリへ適用しません。
+- HookはGitHubの認証ユーザーを確認できません。ローカル設定は認証・本人確認ではなく、最終判定はGitHub ActionsがPushイベントの実行者IDで行います。
+- 対象外リポジトリ、ブランチ削除、非Fast-forward Pushには例外を適用しません。mainの新規作成も許可する場合、最終的な実行者確認はGitHub Actionsが行います。
+- Git Hooksは事前拒否の補助であり、`--no-verify`やHook未導入の環境を防げない点は従来どおりです。
+
+## 2-4. リポジトリ名変更時の確認
 
 リポジトリ名を変更する場合は、[repository-naming.md](repository-naming.md) の手順に従って次を確認します。
 
@@ -115,7 +166,8 @@ sh <.github のパス>/hooks/pre-push "$@"
 - [ ] レビュアーを1人指定すると Branch governance が成功する
 - [ ] 開発者のローカルに Hook が導入されている（`setup-hooks` の再実行で「導入済み」と表示される）
 - [ ] `develop` へ通常Pushできる
-- [ ] `staging` / `main` へ直接Pushすると拒否される（テスト用リポジトリで確認すること）
+- [ ] `staging` への直接Pushが拒否される（テスト用リポジトリで確認すること）
+- [ ] `main` への直接Pushは原則拒否され、許可対象リポジトリの例外条件を満たすPushのみActionsで例外適用される
 
 ## 5. 動作確認の方法（テスト用リポジトリ推奨）
 

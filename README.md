@@ -26,6 +26,7 @@ The following settings are managed centrally in this repository.
 - Reusable Workflow: [.github/workflows/reusable-branch-governance.yml](.github/workflows/reusable-branch-governance.yml)
 - 呼び出し用テンプレート: [workflow-templates/branch-governance.yml](workflow-templates/branch-governance.yml)
 - Git Hooks（pre-push）: [hooks/pre-push](hooks/pre-push)、導入: [scripts/setup-hooks.ps1](scripts/setup-hooks.ps1) / [scripts/setup-hooks.sh](scripts/setup-hooks.sh)
+- 共通例外ルール: [hooks/branch-governance-policy.txt](hooks/branch-governance-policy.txt)
 
 Workflow Template を配置するだけでは既存リポジトリへは適用されません。手順は [docs/repository-setup.md](docs/repository-setup.md) を参照してください。
 
@@ -44,7 +45,8 @@ Workflow Template を配置するだけでは既存リポジトリへは適用�
 │  ├─ branch-governance.yml
 │  └─ branch-governance.properties.json
 ├─ hooks/
-│  └─ pre-push
+│  ├─ pre-push
+│  └─ branch-governance-policy.txt
 ├─ scripts/
 │  ├─ branch-governance/
 │  │  └─ check.py

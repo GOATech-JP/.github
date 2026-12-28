@@ -19,6 +19,7 @@ $ErrorActionPreference = 'Continue'
 $marker = 'GOATECH_BRANCH_GOVERNANCE_HOOK'
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $src = Join-Path $scriptDir '..\hooks\pre-push'
+$srcPolicy = Join-Path $scriptDir '..\hooks\branch-governance-policy.txt'
 
 function Fail([string]$message) {
     Write-Host "[エラー] $message" -ForegroundColor Red
@@ -26,6 +27,7 @@ function Fail([string]$message) {
 }
 
 if (-not (Test-Path -LiteralPath $src)) { Fail "フック本体が見つかりません: $src" }
+if (-not (Test-Path -LiteralPath $srcPolicy)) { Fail "共通例外ルールが見つかりません: $srcPolicy" }
 if (-not (Test-Path -LiteralPath $TargetRepo -PathType Container)) { Fail "対象ディレクトリが存在しません: $TargetRepo" }
 
 Push-Location -LiteralPath $TargetRepo
@@ -45,15 +47,18 @@ try {
     $hooksDir = (& git rev-parse --git-path hooks).Trim()
     New-Item -ItemType Directory -Force -Path $hooksDir | Out-Null
     $dst = Join-Path $hooksDir 'pre-push'
+    $policyDst = Join-Path $hooksDir 'branch-governance-policy.txt'
     $localHook = Join-Path $hooksDir 'pre-push.local'
 
     if (Test-Path -LiteralPath $dst) {
         if ((Get-FileHash -LiteralPath $src -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $dst -Algorithm SHA256).Hash) {
+            Copy-Item -LiteralPath $srcPolicy -Destination $policyDst -Force -ErrorAction Stop
             Write-Host "導入済みです（変更はありません）: $dst"
             exit 0
         }
         if (Select-String -LiteralPath $dst -SimpleMatch -Pattern $marker -Quiet) {
             Copy-Item -LiteralPath $src -Destination $dst -Force
+            Copy-Item -LiteralPath $srcPolicy -Destination $policyDst -Force -ErrorAction Stop
             Write-Host "pre-push を最新版に更新しました: $dst"
             exit 0
         }
@@ -65,7 +70,9 @@ try {
     }
 
     Copy-Item -LiteralPath $src -Destination $dst -Force
+    Copy-Item -LiteralPath $srcPolicy -Destination $policyDst -Force -ErrorAction Stop
     Write-Host "pre-push フックを導入しました: $dst"
+    Write-Host "main への直接Push例外を使う場合は、対象リポジトリ内で git config --local branch-governance.allow-main-direct-push true を設定してください。"
     Write-Host "確認: 統合ブランチ（develop / change-requests / staging / main）への削除や禁止対象への直接Pushが拒否されることを確認してください。"
 }
 finally {

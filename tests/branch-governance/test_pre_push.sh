@@ -72,6 +72,47 @@ echo "== 直接Push（検証 No.2, 3）"
 check "staging への直接Push は拒否" 1 "refs/heads/staging $C3 refs/heads/staging $C2"
 check "main への直接Push は拒否" 1 "refs/heads/main $C3 refs/heads/main $C2"
 
+echo "== main へのリポジトリ単位のローカル例外"
+git remote add origin https://github.com/GOATech-JP/GOATech.git
+git config --local branch-governance.allow-main-direct-push true
+check "許可対象リポジトリで例外設定があるmain通常Pushは許可" 0 \
+    "refs/heads/main $C3 refs/heads/main $C2"
+check "例外設定があってもmainの非Fast-forwardは拒否" 1 \
+    "refs/heads/main $DIVERGENT refs/heads/main $C2"
+check "例外設定があってもmainの削除は拒否" 1 \
+    "(delete) $ZERO refs/heads/main $C2"
+check "許可対象リポジトリで例外設定があればmainの新規作成を許可" 0 \
+    "refs/heads/main $C3 refs/heads/main $ZERO"
+
+git remote set-url origin https://github.com/GOATech-JP/GOATech-web.git
+check "対象外リポジトリで例外設定を使うと拒否" 1 \
+    "refs/heads/main $C3 refs/heads/main $C2"
+git config --local --unset branch-governance.allow-main-direct-push
+check "対象外リポジトリで例外設定なしのmain直接Pushも拒否" 1 \
+    "refs/heads/main $C3 refs/heads/main $C2"
+git remote set-url origin https://github.com/GOATech-JP/GOATech.git
+
+echo "== 導入スクリプトが共通ポリシーをHookと同じ場所へ配置"
+INSTALL_REPO="$WORK/install-repo"
+git clone -q "$REPO" "$INSTALL_REPO"
+git -C "$INSTALL_REPO" remote set-url origin https://github.com/GOATech-JP/GOATech.git
+sh "$SCRIPT_DIR/../../scripts/setup-hooks.sh" "$INSTALL_REPO" > "$WORK/setup-out" 2>&1
+if [ $? -eq 0 ] && [ -f "$INSTALL_REPO/.git/hooks/branch-governance-policy.txt" ]; then
+    PASS=$((PASS + 1)); echo "  PASS  Hookと共通ポリシーが導入される"
+else
+    FAIL=$((FAIL + 1)); echo "  FAIL  Hookまたは共通ポリシーが導入されなかった"; cat "$WORK/setup-out"
+fi
+git -C "$INSTALL_REPO" config --local branch-governance.allow-main-direct-push true
+printf 'refs/heads/main %s refs/heads/main %s\n' "$C3" "$C2" > "$WORK/install-stdin"
+cd "$INSTALL_REPO" || exit 1
+sh "$INSTALL_REPO/.git/hooks/pre-push" origin url < "$WORK/install-stdin" > "$WORK/out" 2>&1
+if [ $? -eq 0 ]; then
+    PASS=$((PASS + 1)); echo "  PASS  導入済みHookがローカル例外設定を適用"
+else
+    FAIL=$((FAIL + 1)); echo "  FAIL  導入済みHookが例外設定を適用しなかった"; cat "$WORK/out"
+fi
+cd "$REPO" || exit 1
+
 echo "== 統合ブランチの削除（検証 No.5, 6, 7）"
 check "develop の削除は拒否" 1 "(delete) $ZERO refs/heads/develop $C2"
 check "change-requests の削除は拒否" 1 "(delete) $ZERO refs/heads/change-requests $C2"
@@ -80,7 +121,9 @@ check "main の削除は拒否" 1 "(delete) $ZERO refs/heads/main $C2"
 
 echo "== 非Fast-forward（検証 No.9）"
 check "develop への非Fast-forward は拒否" 1 "refs/heads/develop $C1 refs/heads/develop $DIVERGENT"
+check "change-requests への非Fast-forward は拒否" 1 "refs/heads/change-requests $C1 refs/heads/change-requests $DIVERGENT"
 check "staging への更新は（非FFでなくても）拒否" 1 "refs/heads/staging $C1 refs/heads/staging $DIVERGENT"
+check "main への非Fast-forward は例外設定なしでも拒否" 1 "refs/heads/main $C1 refs/heads/main $DIVERGENT"
 
 echo "== 複数ref同時Push（検証 No.18）"
 check "feature(OK) + develop(FF OK) は許可" 0 \

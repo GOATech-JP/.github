@@ -1,0 +1,6 @@
+# Shared exception policy. Keep this file synchronized with no other allowlists.
+user_id 107539810
+repository GOATech-JP/GOATech
+repository GOATech-JP/Rendix-sales
+repository GOATech-JP/Dance
+repository GOATech-JP/Dance-events

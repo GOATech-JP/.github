@@ -33,8 +33,10 @@ jobs:
           repository: GOATech-JP/.github
           ref: ${{ github.job_workflow_sha }}
           path: governance
+          sparse-checkout-cone-mode: false
           sparse-checkout: |
-            scripts/branch-governance
+            /hooks/branch-governance-policy.txt
+            /scripts/branch-governance/
           persist-credentials: false
 
       - name: Check branch governance rules

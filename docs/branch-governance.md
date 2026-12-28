@@ -9,28 +9,37 @@ GOATech-JP Organization 共通のブランチ管理ルールです。
 PR に関するルールは、マージ先（base branch）が統合ブランチの場合に適用します。
 
 | ルール | develop | change-requests | staging | main | その他 |
-|---|---|---|---|---|
+|---|---|---|---|---|---|
 | ブランチ削除 | 禁止 | 禁止 | 禁止 | 禁止 | 許可 |
-| 直接Push | 許可 | 許可 | 禁止 | 禁止 | 許可 |
+| 直接Push | 許可 | 許可 | 禁止 | 原則禁止（事業・資料管理用の例外あり） | 許可 |
 | Force Push | 禁止 | 禁止 | 禁止 | 禁止 | 制限なし |
 | PR作成時のレビュアー指定 | 1人以上 | 1人以上 | 1人以上 | 1人以上 | 任意 |
-| PR経由での変更 | 任意 | 任意 | 必須 | 必須 | 任意 |
+| PR経由での変更 | 任意 | 任意 | 必須 | 原則必須（事業・資料管理用の例外あり） | 任意 |
 
 補足:
 
 - レビュアー1人以上の指定を必須とします。Approve の必須化は現時点では要求しません。
 - `develop` への変更は PR に限定しません（直接Push可）。
+- `GOATech-JP/GOATech`、`GOATech-JP/Rendix-sales`、`GOATech-JP/Dance`、`GOATech-JP/Dance-events` に限り、共通ポリシーに登録されたユーザーIDによる `main` への通常Pushを許可します。ユーザーIDと対象リポジトリは [branch-governance-policy.txt](../hooks/branch-governance-policy.txt) で一元管理します。
+- 例外は `main` の通常Pushだけに適用し、`staging` への直接Push、統合ブランチの削除・Force Push、PRのレビュアー指定には適用しません。対象外リポジトリは従来どおりです。
 - 統合ブランチの新規作成は不要です。ブランチのマージ元の制限は対象外です。
+
+## 1-1. デフォルトブランチ方針
+
+- 事業・資料管理用の上記4リポジトリは `main` をデフォルトブランチとします。
+- アプリケーション開発用リポジトリでは原則 `develop` を使用します。
+- 対象外の既存リポジトリのデフォルトブランチは、今回一律に変更しません。
+- デフォルトブランチは各リポジトリのGitHub設定で管理します。変更前後の確認手順は [repository-setup.md](repository-setup.md) を参照してください。
 
 ## 2. 各ルールの目的
 
 | ルール | 目的 |
 |---|---|
 | 統合ブランチの削除禁止 | 統合ブランチの消失による作業・履歴の喪失を防ぐ |
-| staging / main への直接Push禁止 | 本番相当のブランチへの未レビューの変更を防ぐ |
+| staging / main への直接Push禁止 | 本番相当のブランチへの未レビューの変更を防ぐ（定義された対象への限定例外を除く） |
 | Force Push 禁止 | 共有ブランチの履歴書き換えによる他者の作業の消失を防ぐ |
 | レビュアー1人以上 | 統合ブランチへの変更に、少なくとも1人の確認者を割り当てる |
-| staging / main は PR 経由 | マージ前のレビュー機会を確保する |
+| staging / main は PR 経由 | マージ前のレビュー機会を確保する（mainの定義済み例外を除く） |
 
 ## 3. 強制制御と違反検知の違い
 
@@ -54,7 +63,7 @@ Actions は失敗（赤）として違反を報告します。自動 Revert、�
 |---|---|---|---|---|
 | 1 | PR作成時のレビュアー未指定 | develop / change-requests / staging / main 宛て | `pull_request` | 最新の `requested_reviewers` / `requested_teams` と、作成者以外のレビュー履歴を API で取得 |
 | 2 | レビュアー指定解除後の未指定 | 同上 | `pull_request`（`review_request_removed`） | 同上 |
-| 3 | PRを経由しない直接Push | staging / main | `push` | Push 対象の各コミットが「マージ先が同じブランチのマージ済みPR」に紐づくか確認 |
+| 3 | PRを経由しない直接Push | staging / main | `push` | PRへの紐づきを確認。`main` は対象リポジトリ・Pushイベントの`sender.id`・非Force Pushの条件が揃う場合のみ例外 |
 | 4 | ブランチ削除 | develop / change-requests / staging / main | `delete` | 統合ブランチの削除イベントを検知 |
 | 5 | Force Push | develop / change-requests / staging / main | `push` | ペイロードの `forced` フラグ |
 
@@ -63,7 +72,9 @@ Actions は失敗（赤）として違反を報告します。自動 Revert、�
 - **レビュー提出済みは違反としない。** GitHub はレビュー提出後にそのレビュアーを `requested_reviewers` から外すため、レビュー履歴（作成者以外）でも充足とみなします。
 - **レビュアーの指定と Approve は区別する。** 必須なのは指定（または提出済みのレビュー）であり、Approve 必須ではありません。
 - **Merge Commit / Squash Merge / Rebase Merge のいずれも正規の PR 経由として扱う。** 判定はコミットに紐づくマージ済み PR の有無で行います（マージ方式には依存しません）。
-- **判定不能は違反にしない。** PR 経由のコミットと非経由のコミットが混在する場合は警告（warning）のみとし、誤検知を避けます。
+- **直接Push例外はPush実行者で判定する。** `GITHUB_REPOSITORY`、`main`、Pushイベントの`sender.id`が共通ポリシーに一致し、Force Push・削除ではない場合に限ります。コミット作者の名前・メールアドレスは本人確認に使いません。必要情報が欠ける場合は例外を適用しません。
+- **例外の適用はJob Summaryへ記録する。** 対象リポジトリ、ブランチ、実行者ID、例外ルールを表示します。
+- **混在Pushの扱い。** PR経由のコミットと非経由のコミットが混在する場合、従来どおり対象外リポジトリでは警告（warning）のみです。対象4リポジトリの `main` は実行者IDで例外条件を満たす場合のみ例外とし、それ以外は違反にします。
 - **API 取得の失敗は「判定不能」として失敗させる。** 違反ではありませんが、チェックを完了できなかったことを示すため赤にします。再実行で解消することが多いです。
 - **削除は `delete` イベントで判定する。** `push` の削除イベントは二重報告を避けるため無視します。`delete` イベントはデフォルトブランチ上のワークフローでのみ起動するため、呼び出し元の定義はデフォルトブランチに必要です。
 - **違反時の表示:** Actions の Annotation（対象リポジトリ・ブランチ・操作・理由）と Job Summary に出力します。
@@ -77,11 +88,15 @@ Actions は失敗（赤）として違反を報告します。自動 Revert、�
 |---|---|
 | develop への通常Push | 許可 |
 | feature 等（統合ブランチ以外）への Push・削除 | 許可 |
-| staging / main への Push（更新・新規作成） | 拒否 |
+| staging への Push（更新・新規作成） | 拒否 |
+| main への Push（更新・新規作成） | 拒否（許可対象リポジトリでローカル設定を有効にした通常Pushのみ許可） |
 | develop / change-requests / staging / main の削除 | 拒否 |
 | develop / change-requests / staging / main への非 Fast-forward Push | 拒否 |
 
 - 複数 ref を同時に Push した場合、1つでも違反があれば Push 全体を中止します。
+- ローカル例外設定は対象リポジトリで `git config --local branch-governance.allow-main-direct-push true` として明示します。導入スクリプトが共通ポリシーをHookと同じhooksディレクトリへ配置し、GitHubの`origin`が許可リポジトリであることも確認します。対象外リポジトリで設定した場合は拒否します。
+- HookはGitHubの認証ユーザーを識別できないため、ローカル設定は事前拒否を緩和するだけです。本人確認を含む最終判定はGitHub Actionsが行います。設定を解除する場合は `git config --local --unset branch-governance.allow-main-direct-push` を実行します。
+- ブランチ削除と非Fast-forwardは例外設定より先に拒否します。ローカルHookでForce Pushかどうかを完全には識別できないため、ActionsのPushイベント判定を最終判定とします。
 - 既存の pre-push フックは削除しません。導入時に `pre-push.local` へ退避し、本フックのチェック通過後に実行します。
 - 導入スクリプト（`scripts/setup-hooks.sh` / `scripts/setup-hooks.ps1`）は再実行可能です。`core.hooksPath` を使う Husky 等の環境では自動導入せず、手順を表示して終了します。
 - Hook は Git の標準機能（`.git/hooks`）のみを使い、Windows（Git for Windows）・macOS・Linux で動作します。Hook 自体はリポジトリに含まれないため、導入は各開発者が行います。
@@ -123,7 +138,7 @@ GitHub Team 等のプランに移行した場合、Rulesets で同等の制御�
 ### ルールを変更する場合
 
 1. 本ドキュメントの表（§1）と [CONTRIBUTING.md](../CONTRIBUTING.md) を先に更新する。
-2. `scripts/branch-governance/check.py` の定数（`INTEGRATION_BRANCHES` / `DIRECT_PUSH_FORBIDDEN`）と `hooks/pre-push` の定数（`INTEGRATION_BRANCHES` / `DIRECT_PUSH_FORBIDDEN`）を同じ内容に揃える。
+2. `scripts/branch-governance/check.py` の定数（`INTEGRATION_BRANCHES` / `DIRECT_PUSH_FORBIDDEN`）と `hooks/pre-push` の定数（`INTEGRATION_BRANCHES` / `DIRECT_PUSH_FORBIDDEN`）を同じ内容に揃える。例外対象は `hooks/branch-governance-policy.txt` のみで管理し、導入スクリプトがHookの隣へ配置する。
 3. テストを実行する（§9）。
 4. PR を作成し、レビューを受けて統合する（本リポジトリも統合ブランチ宛てのルールに従う）。
 

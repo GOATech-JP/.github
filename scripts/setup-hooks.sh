@@ -16,6 +16,7 @@ set -eu
 MARKER="GOATECH_BRANCH_GOVERNANCE_HOOK"
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 SRC="$SCRIPT_DIR/../hooks/pre-push"
+SRC_POLICY="$SCRIPT_DIR/../hooks/branch-governance-policy.txt"
 TARGET=${1:-.}
 
 die() {
@@ -24,6 +25,7 @@ die() {
 }
 
 [ -f "$SRC" ] || die "フック本体が見つかりません: $SRC"
+[ -f "$SRC_POLICY" ] || die "共通例外ルールが見つかりません: $SRC_POLICY"
 [ -d "$TARGET" ] || die "対象ディレクトリが存在しません: $TARGET"
 
 cd "$TARGET"
@@ -41,15 +43,22 @@ fi
 HOOKS_DIR=$(git rev-parse --git-path hooks)
 mkdir -p "$HOOKS_DIR"
 DST="$HOOKS_DIR/pre-push"
+POLICY_DST="$HOOKS_DIR/branch-governance-policy.txt"
 LOCAL_HOOK="$HOOKS_DIR/pre-push.local"
+
+sync_policy() {
+    cp "$SRC_POLICY" "$POLICY_DST"
+}
 
 if [ -f "$DST" ]; then
     if cmp -s "$SRC" "$DST"; then
+        sync_policy
         echo "導入済みです（変更はありません）: $DST"
         exit 0
     fi
     if grep -q "$MARKER" "$DST"; then
         cp "$SRC" "$DST"
+        sync_policy
         chmod +x "$DST"
         echo "pre-push を最新版に更新しました: $DST"
         exit 0
@@ -62,6 +71,8 @@ if [ -f "$DST" ]; then
 fi
 
 cp "$SRC" "$DST"
+sync_policy
 chmod +x "$DST"
 echo "pre-push フックを導入しました: $DST"
+echo "main への直接Push例外を使う場合は、対象リポジトリ内で git config --local branch-governance.allow-main-direct-push true を設定してください。"
 echo "確認: 統合ブランチ（develop / change-requests / staging / main）への削除や禁止対象への直接Pushが拒否されることを確認してください。"

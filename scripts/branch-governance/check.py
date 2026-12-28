@@ -6,7 +6,7 @@ Reusable Workflow（reusable-branch-governance.yml）から呼び出される。
 
 判定対象:
   - pull_request : 統合ブランチ宛てPRのレビュアー指定（未指定・指定解除後の未指定）
-  - push         : staging / main への直接Push、統合ブランチへのForce Push
+  - push         : staging / main への直接Push（main は限定例外あり）、統合ブランチへのForce Push
   - delete       : 統合ブランチの削除
 
 PRのタイトル・本文・ブランチ上のコードは一切読み込まず、実行もしない。
@@ -20,7 +20,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 # 統合ブランチ（PRに関するルールはマージ先がこれらの場合に適用する）
 INTEGRATION_BRANCHES = {"develop", "change-requests", "staging", "main"}
@@ -30,10 +30,39 @@ DIRECT_PUSH_FORBIDDEN = {"staging", "main"}
 PUSH_COMMITS_PAYLOAD_LIMIT = 20
 API_VERSION = "2022-11-28"
 MAX_PAGES = 50
+POLICY_PATH = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "..", "hooks", "branch-governance-policy.txt")
+)
 
 
 class CheckError(Exception):
     """判定不能（API取得失敗など）。違反ではなくチェックを完了できなかったことを示す。"""
+
+
+def load_exception_policy() -> Tuple[str, Set[str]]:
+    """例外対象のユーザーIDとリポジトリを共通ポリシーファイルから読む。"""
+    try:
+        with open(POLICY_PATH, encoding="utf-8") as fh:
+            lines = fh.readlines()
+    except OSError as exc:
+        raise CheckError("共通例外ルールを読み込めません") from exc
+
+    user_id: Optional[str] = None
+    repositories: Set[str] = set()
+    for line in lines:
+        fields = line.split()
+        if not fields or fields[0].startswith("#"):
+            continue
+        if fields[0] == "user_id" and len(fields) == 2 and fields[1].isdigit() and user_id is None:
+            user_id = fields[1]
+        elif fields[0] == "repository" and len(fields) == 2 and "/" in fields[1]:
+            repositories.add(fields[1])
+        else:
+            raise CheckError("共通例外ルールの形式が不正です")
+
+    if user_id is None or not repositories:
+        raise CheckError("共通例外ルールにユーザーIDまたは対象リポジトリがありません")
+    return user_id, repositories
 
 
 @dataclass
@@ -148,13 +177,15 @@ def check_pull_request(api: GitHubAPI, event: Dict[str, Any]) -> List[Finding]:
     ]
 
 
-def classify_push_commits(api: GitHubAPI, event: Dict[str, Any], branch: str) -> Optional[Finding]:
+def classify_push_commits(
+    api: GitHubAPI, event: Dict[str, Any], branch: str, repository: str
+) -> Optional[Finding]:
     """staging / main への Push が PR 経由（マージ）かを判定する。
 
     各コミットについて「マージ先が branch の、マージ済みPRに紐づいているか」を確認する。
       - 全コミットが紐づく → PR経由（Merge Commit / Squash / Rebase のいずれも対象）→ OK
-      - 1つも紐づかない    → 直接Push → 違反
-      - 一部のみ紐づく     → 判定不能 → 警告のみ（誤検知を避ける）
+      - 1つも紐づかない    → 直接Push（許可された main の例外を除き違反）
+      - 一部のみ紐づく     → 対象4リポジトリの main は実行者IDで例外判定、それ以外は警告
     """
     after = event["after"]
     commit_ids = [c["id"] for c in event.get("commits", []) if c.get("id")]
@@ -176,6 +207,34 @@ def classify_push_commits(api: GitHubAPI, event: Dict[str, Any], branch: str) ->
     short = lambda s: s[:7]  # noqa: E731
     if not not_via_pr:
         return None
+
+    if branch == "main":
+        allowed_user_id, allowed_repositories = load_exception_policy()
+        if repository in allowed_repositories:
+            sender = event.get("sender")
+            actor_id = (sender or {}).get("id") if isinstance(sender, dict) else None
+            if (
+                event.get("forced") is False
+                and event.get("deleted") is False
+                and type(actor_id) is int
+                and str(actor_id) == allowed_user_id
+            ):
+                return Finding(
+                    "notice",
+                    branch,
+                    "直接Push例外",
+                    f"{repository} / {branch} / 実行者 ID {actor_id}: "
+                    "許可ユーザーによる通常Pushの例外を適用しました。",
+                )
+            if via_pr:
+                return Finding(
+                    "violation",
+                    branch,
+                    "直接Push",
+                    "許可対象リポジトリの main へのPushに、マージ済みPRに紐づかないコミットが含まれています。"
+                    "実行者を確認できないか、例外条件を満たさないため違反です。",
+                )
+
     if not via_pr:
         suffix = "（コミット一覧が上限を超えたため先頭のみ判定）" if truncated else ""
         return Finding(
@@ -194,7 +253,7 @@ def classify_push_commits(api: GitHubAPI, event: Dict[str, Any], branch: str) ->
     )
 
 
-def check_push(api: GitHubAPI, event: Dict[str, Any]) -> List[Finding]:
+def check_push(api: GitHubAPI, event: Dict[str, Any], repository: Optional[str] = None) -> List[Finding]:
     ref = event.get("ref", "")
     if not ref.startswith("refs/heads/"):
         return []
@@ -211,7 +270,9 @@ def check_push(api: GitHubAPI, event: Dict[str, Any]) -> List[Finding]:
             Finding("violation", branch, "Force Push", "統合ブランチへのForce Pushが行われました。")
         )
     if branch in DIRECT_PUSH_FORBIDDEN:
-        finding = classify_push_commits(api, event, branch)
+        finding = classify_push_commits(
+            api, event, branch, repository if repository is not None else os.environ.get("GITHUB_REPOSITORY", "")
+        )
         if finding:
             findings.append(finding)
     if not findings:
@@ -234,7 +295,7 @@ def run_checks(event_name: str, event: Dict[str, Any], api: GitHubAPI) -> List[F
             return []
         return check_pull_request(api, event)
     if event_name == "push":
-        return check_push(api, event)
+        return check_push(api, event, os.environ.get("GITHUB_REPOSITORY", ""))
     if event_name == "delete":
         return check_delete(event)
     return [Finding("notice", "-", "-", f"対象外のイベントです: {event_name}")]

@@ -1,4 +1,5 @@
 # フックとシェルスクリプトは、Windows の autocrlf 設定に関係なく LF で配布する（sh で実行されるため）
 hooks/pre-push text eol=lf
+hooks/branch-governance-policy.txt text eol=lf
 scripts/*.sh text eol=lf
 tests/branch-governance/*.sh text eol=lf

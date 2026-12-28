@@ -5,7 +5,9 @@
 
 import os
 import sys
+import tempfile
 import unittest
+from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "scripts", "branch-governance"))
@@ -47,13 +49,14 @@ def review(user, state="APPROVED"):
     return {"user": {"login": user}, "state": state}
 
 
-def push_event(branch, after="a" * 40, commits=None, forced=False, deleted=False):
+def push_event(branch, after="a" * 40, commits=None, forced=False, deleted=False, sender=None):
     return {
         "ref": f"refs/heads/{branch}",
         "after": after,
         "commits": commits if commits is not None else [{"id": after}],
         "forced": forced,
         "deleted": deleted,
+        "sender": sender,
     }
 
 
@@ -215,6 +218,158 @@ class PushTests(unittest.TestCase):
     def test_tag_push_is_ignored(self):
         event = {"ref": "refs/tags/v1.0.0", "after": "5" * 40, "commits": [], "forced": False}
         self.assertEqual(check.check_push(FakeAPI(), event), [])
+
+
+class MainPushExceptionTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.policy_path = os.path.join(self.temp_dir.name, "policy.txt")
+        with open(self.policy_path, "w", encoding="utf-8") as fh:
+            fh.write(
+                "user_id 107539810\n"
+                "repository GOATech-JP/GOATech\n"
+                "repository GOATech-JP/Rendix-sales\n"
+                "repository GOATech-JP/Dance\n"
+                "repository GOATech-JP/Dance-events\n"
+            )
+        self.policy_patch = patch.object(check, "POLICY_PATH", self.policy_path)
+        self.policy_patch.start()
+
+    def tearDown(self):
+        self.policy_patch.stop()
+        self.temp_dir.cleanup()
+
+    def run_push(self, event, repository="GOATech-JP/GOATech", prs=()):
+        sha = event["after"]
+        api = FakeAPI(lists={f"commits/{sha}/pulls": list(prs)})
+        return check.check_push(api, event, repository)
+
+    def authorized_sender(self):
+        return {"id": 107539810, "login": "ryu1998"}
+
+    def test_allowed_user_direct_push_to_target_main_uses_exception(self):
+        for repository in (
+            "GOATech-JP/GOATech",
+            "GOATech-JP/Rendix-sales",
+            "GOATech-JP/Dance",
+            "GOATech-JP/Dance-events",
+        ):
+            findings = self.run_push(
+                push_event("main", sender=self.authorized_sender()), repository=repository
+            )
+            self.assertEqual(levels(findings), ["notice"], repository)
+            self.assertEqual(findings[0].operation, "直接Push例外", repository)
+            self.assertIn(
+                f"{repository} / main / 実行者 ID 107539810", findings[0].message
+            )
+
+    def test_other_user_direct_push_to_target_main_is_violation(self):
+        findings = self.run_push(push_event("main", sender={"id": 42, "login": "other"}))
+        self.assertEqual(levels(findings), ["violation"])
+
+    def test_allowed_user_direct_push_to_out_of_scope_repository_is_violation(self):
+        findings = self.run_push(
+            push_event("main", sender=self.authorized_sender()), repository="GOATech-JP/GOATech-web"
+        )
+        self.assertEqual(levels(findings), ["violation"])
+
+    def test_allowed_user_direct_push_to_staging_is_violation(self):
+        findings = self.run_push(push_event("staging", sender=self.authorized_sender()))
+        self.assertEqual(levels(findings), ["violation"])
+
+    def test_force_push_is_a_violation_even_for_allowed_user(self):
+        for branch in check.INTEGRATION_BRANCHES:
+            findings = self.run_push(
+                push_event(branch, forced=True, sender=self.authorized_sender())
+            )
+            self.assertIn("violation", levels(findings), branch)
+            self.assertIn("Force Push", [finding.operation for finding in findings], branch)
+
+    def test_delete_is_not_allowed_by_push_exception(self):
+        self.assertEqual(
+            self.run_push(push_event("main", deleted=True, sender=self.authorized_sender())),
+            [],
+        )
+        findings = check.check_delete({"ref_type": "branch", "ref": "main"})
+        self.assertEqual(levels(findings), ["violation"])
+
+    def test_commit_author_does_not_replace_push_sender_identity(self):
+        sha = "7" * 40
+        event = push_event(
+            "main",
+            after=sha,
+            commits=[{"id": sha, "author": {"name": "藤城"}}],
+            sender={"id": 42, "login": "other"},
+        )
+        self.assertEqual(levels(self.run_push(event)), ["violation"])
+
+    def test_missing_push_sender_does_not_apply_exception(self):
+        self.assertEqual(levels(self.run_push(push_event("main"))), ["violation"])
+        self.assertEqual(
+            levels(self.run_push(push_event("main", sender={"login": "ryu1998"}))),
+            ["violation"],
+        )
+
+    def test_missing_force_or_delete_flag_does_not_apply_exception(self):
+        for flag in ("forced", "deleted"):
+            event = push_event("main", sender=self.authorized_sender())
+            del event[flag]
+            self.assertEqual(levels(self.run_push(event)), ["violation"], flag)
+
+    def test_mixed_pr_and_direct_commits_require_exception_on_target_main(self):
+        merged_sha = "9" * 40
+        direct_sha = "a" * 40
+        event = push_event(
+            "main",
+            after=direct_sha,
+            commits=[{"id": merged_sha}, {"id": direct_sha}],
+            sender={"id": 42, "login": "other"},
+        )
+        api = FakeAPI(
+            lists={
+                f"commits/{merged_sha}/pulls": pr_list("main"),
+                f"commits/{direct_sha}/pulls": [],
+            }
+        )
+        findings = check.check_push(api, event, "GOATech-JP/GOATech")
+        self.assertEqual(levels(findings), ["violation"])
+
+    def test_authorized_user_exception_applies_to_mixed_push_on_target_main(self):
+        merged_sha = "b" * 40
+        direct_sha = "c" * 40
+        event = push_event(
+            "main",
+            after=direct_sha,
+            commits=[{"id": merged_sha}, {"id": direct_sha}],
+            sender=self.authorized_sender(),
+        )
+        api = FakeAPI(
+            lists={
+                f"commits/{merged_sha}/pulls": pr_list("main"),
+                f"commits/{direct_sha}/pulls": [],
+            }
+        )
+        findings = check.check_push(api, event, "GOATech-JP/GOATech")
+        self.assertEqual(levels(findings), ["notice"])
+        self.assertEqual(findings[0].operation, "直接Push例外")
+
+    def test_pr_merge_keeps_existing_behavior(self):
+        sha = "8" * 40
+        findings = self.run_push(
+            push_event("main", after=sha, sender=self.authorized_sender()), prs=pr_list("main")
+        )
+        self.assertEqual(levels(findings), ["notice"])
+        self.assertNotEqual(findings[0].operation, "直接Push例外")
+
+    def test_exception_is_written_to_job_summary(self):
+        findings = self.run_push(push_event("main", sender=self.authorized_sender()))
+        summary = os.path.join(self.temp_dir.name, "summary.md")
+        with patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": summary}):
+            check.report(findings, "GOATech-JP/GOATech")
+        with open(summary, encoding="utf-8") as fh:
+            content = fh.read()
+        self.assertIn("GOATech-JP/GOATech / main / 実行者 ID 107539810", content)
+        self.assertIn("許可ユーザーによる通常Pushの例外", content)
 
 
 class DeleteTests(unittest.TestCase):
