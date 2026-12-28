@@ -19,7 +19,7 @@ EVENT = {"action": "opened", "pull_request": {"number": 7}}
 # Independently recorded expectations for all 15 active branch combinations.
 # direct users, exempt authors, routing for each of the four known accounts and other
 EXPECTED = {
-    (".github", "main"): ([F], [], [(Y,), (F,), (F,), (F,), (F,)]),
+    (".github", "main"): ([F], [F], [(), (F,), (F,), (F,), (F,)]),
     ("GOATech", "main"): ([F], [F], [(), (F,), (F,), (F,), (F,)]),
     ("GOATech-web", "main"): ([], [], [(Y,), (F,), (F,Y), (F,Y), (F,Y)]),
     ("GOATech-web", "develop"): ([F,Y], [], [(), (), (), (), ()]),

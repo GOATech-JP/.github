@@ -7,7 +7,7 @@ user ryu1998 107539810
 user ririkayamada 289941402
 user YusoUeda 115129263
 user Minimori-Marantaro 317769465
-rule GOATech-JP/.github main ryu1998 1 1 - ryu1998=ririkayamada;*=ryu1998 any
+rule GOATech-JP/.github main ryu1998 1 1 ryu1998 *=ryu1998 any
 rule GOATech-JP/GOATech main ryu1998 1 1 ryu1998 *=ryu1998 any
 rule GOATech-JP/GOATech-web main - 1 1 - ryu1998=ririkayamada;ririkayamada=ryu1998;*=ryu1998+ririkayamada all-routed
 rule GOATech-JP/GOATech-web develop ryu1998,ririkayamada 0 0 - - any

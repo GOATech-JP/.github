@@ -66,7 +66,7 @@ sh <.github のパス>/scripts/setup-hooks.sh
 Publicリポジトリ（.github / GOATech-web）では、GitHub上のSettings → Rules → Rulesetsにて、次を確認・設定します。
 
 1. 統合ブランチの削除・非Fast-forward更新を禁止するRulesetを用意する。直接Push許可者もbypassしない設定とする。
-2. .github mainのPRルールは、藤城のみ直接Push可能となる最小範囲のbypassを設定する。PR経由では1名以上の承認を求めるが、同じRulesetのbypassで回避され得るため、藤城もPRを出した場合は必ず運用ルールを守る。
+2. .github mainのPRルールは、藤城のみ直接Push可能となる最小範囲のbypassを設定する。藤城が作成したPRはレビュアー指定・承認を任意とし、それ以外のPRは1名以上の指定と承認を必須とする。藤城以外のPRを藤城がbypassでマージできる場合も、必須レビュー条件を確認する。
 3. GOATech-web mainは直接Pushを許可しない。1名以上のネイティブ承認を設定し、作成者別の指名承認要件はBranch Governanceの成功を必須チェックにすることで補う。
 4. GOATech-web developは藤城・山田のみ直接Push可能な設定を検討する。レビューは任意のため、直接更新制限とPRの運用が干渉しないことを確認する。必要なPRマージまで禁止する構成にはしない。
 5. 最初に対象Workflowが正常動作しstatus checkの名称が確定したことを確認する。その後、管理者が必須化する。旧Rulesetとの競合・広すぎるbypassを確認し、想定外のロックアウトを避ける。
