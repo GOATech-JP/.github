@@ -8,7 +8,20 @@ permissions:
 jobs:
   reviewers:
     name: Assign reviewers
-    if: github.event_name == 'pull_request_target'
+    # BEGIN GENERATED RUNNER GATE
+    if: >-
+      ${{
+        github.event_name == 'pull_request_target'
+        && contains(fromJSON('["opened","reopened","ready_for_review","edited"]'), github.event.action)
+        && github.event.pull_request.state == 'open'
+        && github.event.pull_request.draft != true
+        && (github.event.action != 'edited' || !github.event.changes || github.event.changes.base)
+        && (!github.event.pull_request.base.ref || !github.event.pull_request.user.id
+            || ((contains(fromJSON('["goatech-jp/.github:main","goatech-jp/dance:main","goatech-jp/dance-events:main","goatech-jp/goatech:main","goatech-jp/goatech-web:main","goatech-jp/r3ude-web:main","goatech-jp/rendix:main","goatech-jp/rendix:staging","goatech-jp/rendix-sales:main","goatech-jp/sitestudio:develop","goatech-jp/sitestudio:main"]'), format('{0}:{1}', github.repository, github.event.pull_request.base.ref))
+          && !contains(fromJSON('["goatech-jp/.github:main:107539810","goatech-jp/dance:main:115129263","goatech-jp/dance-events:main:107539810","goatech-jp/dance-events:main:115129263","goatech-jp/goatech:main:107539810","goatech-jp/sitestudio:develop:107539810","goatech-jp/sitestudio:main:107539810"]'), format('{0}:{1}:{2}', github.repository, github.event.pull_request.base.ref, github.event.pull_request.user.id)))
+          || false))
+      }}
+    # END GENERATED RUNNER GATE
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

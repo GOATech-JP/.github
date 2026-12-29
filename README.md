@@ -72,7 +72,8 @@ Workflow Template を配置するだけでは既存リポジトリへは適用�
 │  ├─ branch-governance/
 │  │  ├─ check.py
 │  │  ├─ assign_reviewers.py
-│  │  └─ policy.py
+│  │  ├─ policy.py
+│  │  └─ generate_runner_gates.py
 │  ├─ setup-hooks.ps1
 │  └─ setup-hooks.sh
 ├─ tests/
