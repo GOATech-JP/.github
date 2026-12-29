@@ -8,7 +8,8 @@
 #   - 再実行可能。導入済みなら何も変更しない。
 #   - 既存の pre-push は削除・上書きしない。ルール管理下のフックでない場合は
 #     pre-push.local に退避し、本フックのチェック通過後に連携実行されるようにする。
-#   - core.hooksPath が設定されているリポジトリ（Husky 等）では自動導入せず、手順を表示して終了する。
+#   - Husky v9 (.husky/_) では Git 共通ディレクトリに共通Hookを配置し、連携Hookを確認する。
+#   - その他の core.hooksPath は変更せず中止する。
 #   - グローバルな Git 設定は変更しない。
 
 set -eu
@@ -32,12 +33,35 @@ cd "$TARGET"
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || die "Gitリポジトリではありません: $(pwd)"
 
 HOOKS_PATH_CFG=$(git config --get core.hooksPath 2>/dev/null || true)
-if [ -n "$HOOKS_PATH_CFG" ]; then
-    echo "[中止] core.hooksPath が設定されています: $HOOKS_PATH_CFG" >&2
-    echo "  Husky 等のフック管理ツールを使用している可能性があるため、自動導入は行いません。" >&2
-    echo "  そのツールの pre-push から、標準入力をそのまま渡して次を呼び出してください:" >&2
-    echo "    sh \"$SRC\" \"\$@\"" >&2
-    exit 2
+IS_HUSKY=false
+case "$HOOKS_PATH_CFG" in
+    .husky/_|.husky/_/) IS_HUSKY=true ;;
+    "") ;;
+    *) echo "[中止] 未対応の core.hooksPath: $HOOKS_PATH_CFG" >&2
+       echo "  既存のHook管理ツールの設定を変更せず、管理者に確認してください。" >&2
+       exit 2 ;;
+esac
+
+# Huskyの再インストール・worktree切替に依存しない共通配置先。
+COMMON_GIT_DIR=$(git rev-parse --path-format=absolute --git-common-dir) || die "Git共通ディレクトリを取得できません"
+MANAGED_DIR="$COMMON_GIT_DIR/goatech-governance"
+MANAGED_HOOK="$MANAGED_DIR/pre-push"
+if [ -e "$MANAGED_HOOK" ] && ! grep -q "$MARKER" "$MANAGED_HOOK"; then
+    die "共通Hook配置先に管理対象外のファイルがあります: $MANAGED_HOOK"
+fi
+mkdir -p "$MANAGED_DIR"
+cp "$SRC" "$MANAGED_HOOK"
+cp "$SRC_POLICY" "$MANAGED_DIR/branch-governance-policy.txt"
+chmod +x "$MANAGED_HOOK"
+
+if [ "$IS_HUSKY" = true ]; then
+    if [ ! -f .husky/pre-push ] || ! grep -q 'GOATECH_HUSKY_PRE_PUSH' .husky/pre-push; then
+        echo "[中止] 共通Hookは配置済みですが、現在のブランチにHusky連携Hookがありません。" >&2
+        echo "  連携Hookを含む最新ブランチを取り込んでから再実行してください。既存のHuskyファイルは変更していません。" >&2
+        exit 2
+    fi
+    echo "Husky用の共通pre-push Hookを導入しました: $MANAGED_HOOK"
+    exit 0
 fi
 
 HOOKS_DIR=$(git rev-parse --git-path hooks)

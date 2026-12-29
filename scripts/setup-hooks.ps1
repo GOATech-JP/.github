@@ -8,7 +8,8 @@ GOATech-JP ブランチ管理ルール: pre-push フックの導入スクリプ�
   - 再実行可能。導入済みなら何も変更しない。
   - 既存の pre-push は削除・上書きしない。ルール管理下のフックでない場合は
     pre-push.local に退避し、本フックのチェック通過後に連携実行されるようにする。
-  - core.hooksPath が設定されているリポジトリ（Husky 等）では自動導入せず、手順を表示して終了する。
+  - Husky v9 (.husky/_) では Git 共通ディレクトリに共通Hookを配置し、連携Hookを確認する。
+  - その他の core.hooksPath は変更せず中止する。
   - グローバルな Git 設定は変更しない。
 #>
 param(
@@ -36,12 +37,35 @@ try {
     if ($LASTEXITCODE -ne 0) { Fail "Gitリポジトリではありません: $((Get-Location).Path)" }
 
     $hooksPathCfg = & git config --get core.hooksPath
-    if ($LASTEXITCODE -eq 0 -and $hooksPathCfg) {
-        Write-Host "[中止] core.hooksPath が設定されています: $hooksPathCfg" -ForegroundColor Yellow
-        Write-Host "  Husky 等のフック管理ツールを使用している可能性があるため、自動導入は行いません。"
-        Write-Host "  そのツールの pre-push から、標準入力をそのまま渡して次を呼び出してください:"
-        Write-Host "    sh `"$src`" `"`$@`""
+    $isHusky = $hooksPathCfg -in @('.husky/_', '.husky/_/')
+    if ($LASTEXITCODE -eq 0 -and $hooksPathCfg -and -not $isHusky) {
+        Write-Host "[中止] 未対応の core.hooksPath: $hooksPathCfg" -ForegroundColor Yellow
+        Write-Host "  既存のHook管理ツールの設定を変更せず、管理者に確認してください。"
         exit 2
+    }
+
+    # Huskyの再インストールやworktreeの切替で消えない共通配置先。
+    # 通常Hookを使う場合も配置し、後からHuskyが有効になった場合に備える。
+    $commonGitDir = & git rev-parse --path-format=absolute --git-common-dir
+    if ($LASTEXITCODE -ne 0 -or -not $commonGitDir) { Fail "Git共通ディレクトリを取得できません" }
+    $managedDir = Join-Path $commonGitDir 'goatech-governance'
+    $managedHook = Join-Path $managedDir 'pre-push'
+    if ((Test-Path -LiteralPath $managedHook) -and -not (Select-String -LiteralPath $managedHook -SimpleMatch -Pattern $marker -Quiet)) {
+        Fail "共通Hook配置先に管理対象外のファイルがあります: $managedHook"
+    }
+    New-Item -ItemType Directory -Force -Path $managedDir -ErrorAction Stop | Out-Null
+    Copy-Item -LiteralPath $src -Destination $managedHook -Force -ErrorAction Stop
+    Copy-Item -LiteralPath $srcPolicy -Destination (Join-Path $managedDir 'branch-governance-policy.txt') -Force -ErrorAction Stop
+
+    if ($isHusky) {
+        $huskyHook = Join-Path (Get-Location).Path '.husky\pre-push'
+        if (-not (Test-Path -LiteralPath $huskyHook) -or -not (Select-String -LiteralPath $huskyHook -SimpleMatch -Pattern 'GOATECH_HUSKY_PRE_PUSH' -Quiet)) {
+            Write-Host "[中止] 共通Hookは配置済みですが、現在のブランチにHusky連携Hookがありません: $huskyHook" -ForegroundColor Yellow
+            Write-Host "  連携Hookを含む最新ブランチを取り込んでから再実行してください。既存のHuskyファイルは変更していません。"
+            exit 2
+        }
+        Write-Host "Husky用の共通pre-push Hookを導入しました: $managedHook"
+        exit 0
     }
 
     $hooksDir = (& git rev-parse --git-path hooks).Trim()

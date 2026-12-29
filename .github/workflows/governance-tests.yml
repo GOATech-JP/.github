@@ -19,4 +19,14 @@ jobs:
           persist-credentials: false
       - run: python3 -m unittest discover -s tests/branch-governance -v
       - run: sh tests/branch-governance/test_pre_push.sh
+      - run: sh tests/branch-governance/test_husky_hooks.sh
       - run: python3 -m unittest discover -s tests/branch-cleanup -v
+  windows-hooks:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: powershell
+        run: .\tests\branch-governance\test_setup_hooks.ps1
