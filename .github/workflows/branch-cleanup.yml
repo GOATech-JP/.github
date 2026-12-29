@@ -1,5 +1,5 @@
-# 条件付き作業ブランチ削除。初期値はDry Run。
-# テスト用リポジトリでJob Summaryを確認した後、dry_runをfalseに変更してください。
+# 条件付き作業ブランチ削除。有効化済み（統合ブランチは対象外）。
+# 停止する場合は dry_run: true に戻してください。
 
 name: Branch Cleanup
 
@@ -18,4 +18,4 @@ jobs:
       contents: write
       pull-requests: read
     with:
-      dry_run: true
+      dry_run: false
