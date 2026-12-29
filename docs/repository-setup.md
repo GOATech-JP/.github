@@ -38,6 +38,21 @@
 - Workflow permissions は既定の「Read repository contents」のままで構いません。呼び出し元で必要最小限の権限を宣言し、Organizationの設定がそれを許可することを確認します。
 - 自動指定先・直接Push許可者に対象リポジトリのWrite以上の権限が付与されていること。外部協力者の権限は必要なリポジトリに限定する。
 
+#### Publicリポジトリのイベントポリシー
+
+GitHubはPublicリポジトリの `pull_request_target` を既定でブロックする。GOATech-JP/.github と GOATech-JP/GOATech-web では、Reviewer AssignmentとBranch Cleanupを起動するため、管理者がActionsのイベントポリシーを設定する必要がある。
+
+- 対象リポジトリの **Settings → Actions → Policies**（組織レベルの場合は対象2リポジトリだけを選択）。
+- ポリシー名: `trusted-metadata-workflows`、Enforcement: Active。
+- 対象Workflowを次の2ファイルのみに限定する。
+  - `.github/workflows/review-assignment.yml`
+  - `.github/workflows/branch-cleanup.yml`
+- Restrict eventsで `pull_request_target` を許可する。他のWorkflow・リポジトリへ一律に許可を広げない。既存の上位ポリシーとの競合を確認する。
+- 両WorkflowはPRのコードをcheckout/実行せず、信頼済み共通Workflowと必要最小限の権限のみを使う。Forkの未信頼コード取得を許可する設定には変更しない。
+- Policy insightsとWorkflow実行結果を確認し、意図しないWorkflowが対象になっていないことを確認する。Privateリポジトリには既定のPublic向けブロックは適用されない。
+
+公式手順: [Governing execution of GitHub Actions workflows](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution) / [Securely using pull_request_target](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target)
+
 ### 1-4. Git Hooks を導入する（各開発者のローカル環境）
 
 `.github` リポジトリをローカルにクローンし、対象リポジトリで次を実行します。

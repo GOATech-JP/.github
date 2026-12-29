@@ -52,6 +52,8 @@ Reviewer Assignmentは `pull_request_target` の作成・再開・編集・Ready
 
 このWorkflowは `pull-requests: write` / `contents: read` を使用する。PR側のコード・設定をcheckoutまたは実行せず、共通リポジトリの信頼済み Workflow SHA のみをcheckoutする。Branch Governanceの読み取り専用権限とは分離する。GITHUB_TOKENによるレビュアー追加は別Workflowの起動を保証しないため、最終的に人間によるレビュー・必要な再チェックを確認する。
 
+Publicリポジトリでは既定のActionsイベントポリシーで `pull_request_target` がブロックされるため、必要な2つのWorkflowのみに限定した許可が必要。 [repository-setup.md](repository-setup.md#publicリポジトリのイベントポリシー) を参照する。
+
 ## 5. Git Hooks（pre-push）
 
 手順は [repository-setup.md](repository-setup.md) を参照。実際のPush先URLでリポジトリを特定し、統合ブランチの削除・非Fast-forward Pushを拒否する。許可ユーザー別の通常Pushはローカルの `branch-governance.github-login` 設定を参照する。旧 `allow-main-direct-push` 設定は判定に使用しない。GitHub認証の代替ではない。
