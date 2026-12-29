@@ -31,6 +31,21 @@ PublicのRulesetsは [適用手順](repository-setup.md) に従って設定す�
 - PR経由のPushは、コミットとマージ済みPRの関連情報を用いて判断する。APIの制約、大量Push、曖昧な関連付け等により完全な本人認証・マージ経路の保証はできないため、検知をサーバー強制とみなさない。
 - ルール違反・API取得不能はチェック結果とJob Summaryで確認する。修正後のレビューイベントなどで再判定する。
 
+### Runner起動前の実行条件（利用枠の節約）
+
+共通Reusable Workflowのジョブ単位の条件を使い、実行対象外の場合はRunnerを割り当てない。対象ブランチ・PR作成者の条件は共通ポリシーから生成する。
+
+- Branch Governance: レビュー任意・免除されたPR、非統合ブランチへのPR、Draft、未マージClose、対象外の削除イベントはジョブをスキップする。必須レビューのPRはタイトルや説明の編集でもチェックを行う（スキップされたジョブで以前の失敗を置き換えないため）。
+- Reviewer Assignment: 自動指定対象外・免除・Draft・通常のタイトルや説明の編集ではジョブをスキップする。マージ先変更・Ready for review・再開時の自動指定は維持する。
+- Branch Cleanup: 未マージClose、Fork由来、統合ブランチからのPRはジョブをスキップする。削除候補の場合は従来の最新SHA・Open PR・デフォルトブランチ再確認・Dry Runを維持する。
+- 統合ブランチへのPush・削除とレビュー必須PRのチェックは引き続き実行する。対象外のジョブはActions上でSkippedとなりJob Summaryは出力されない。
+- 共通ポリシーの変更時は次のコマンドで実行条件を再生成する。テストで設定と生成結果の一致を確認する。
+
+```sh
+python3 scripts/branch-governance/generate_runner_gates.py
+python3 scripts/branch-governance/generate_runner_gates.py --check
+```
+
 ## 4. レビュアー自動指定
 
 Reviewer Assignmentは `pull_request_target` の作成・再開・編集・Ready for reviewを契機に、最新の信頼済みPRメタデータによって自動指定先を決定する。必要な担当者のアカウントID・Write以上の権限を確認し、未指定かつレビュー履歴のない担当者を追加する。既存の手動指定を削除せず、Draft・Close・免除対象・自動指定なしのPRはスキップする。
@@ -53,7 +68,7 @@ Reviewer Assignmentは `pull_request_target` の作成・再開・編集・Ready
 
 ## 7. メンテナンス
 
-- ポリシーの変更は共通設定・[規約](repository-policy.md)・テストを同時更新し、PRで確認する。
+- ポリシーの変更は共通設定・[規約](repository-policy.md)・生成済みRunner条件・テストを同時更新し、PRで確認する。
 - 呼び出し元は `@main` を参照するため、共通Workflowのmainマージ後、次回実行から変更が適用される。新規イベントや新規Workflowは呼び出し元の更新も必要。
 - 影響が大きい変更はテスト用リポジトリで確認してから展開する。参照を固定したい場合はタグやコミットSHAを使用する。
 - Hookは各開発者が共通リポジトリを更新し `scripts/setup-hooks.*` を再実行する。旧Hookは再導入まで古いルールを判定する。
@@ -62,6 +77,7 @@ Reviewer Assignmentは `pull_request_target` の作成・再開・編集・Ready
 ## 8. テスト
 
 ```sh
+python3 scripts/branch-governance/generate_runner_gates.py --check
 python3 -m unittest discover -s tests/branch-governance -v
 sh tests/branch-governance/test_pre_push.sh
 python3 -m unittest discover -s tests/branch-cleanup -v

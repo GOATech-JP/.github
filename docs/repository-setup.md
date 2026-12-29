@@ -7,7 +7,7 @@
 
 - GOATech-JP/.github は Public リポジトリであり、Reusable Workflow は他リポジトリから呼び出せます。
 - 呼び出し元のリポジトリは、Actions が有効であること（Organization のポリシーで Actions が制限されていないこと）。
-- Actions の利用時間は無料枠を消費します。Branch GovernanceはPR・レビュー・Push・ブランチ削除時、Reviewer AssignmentはPR作成・再開等、Branch CleanupはPRのClose時に実行されます。通常は各実行数十秒程度です。
+- PrivateリポジトリのActionsは利用枠を消費します。対象外の場合は共通Reusable Workflowのjob条件によりRunner起動前にスキップし、必要な判定・自動指定・削除候補のみ実行します。Branch GovernanceはPR・レビュー・Push・ブランチ削除時、Reviewer AssignmentはPR作成・再開等、Branch CleanupはPRのClose時に実行されます。通常は各実行数十秒程度です。
 
 ## 1. 既存リポジトリへの適用
 
@@ -78,7 +78,7 @@ PrivateリポジトリではGitHub Freeの制約に従い、HookとActionsで運
 1. [repository-naming.md](repository-naming.md) を参照し、正式名称、用途、接尾辞、リポジトリ分割方針を確認する。
 2. 命名規則に従ってリポジトリ名を決定し、GitHub で新規リポジトリを作成する。
 3. デフォルトブランチ方針（§2-2）を確認し、リポジトリ作成時に適切なブランチを選択する。
-4. リポジトリ別ルールを決定し、共通ポリシー・規約・テストを同時更新する。
+4. リポジトリ別ルールを決定し、共通ポリシー・規約・生成済みRunner条件・テストを同時更新する（`python3 scripts/branch-governance/generate_runner_gates.py`）。
 5. §1-2に従って各Workflowを配置する。
 6. 必要な統合ブランチだけを作成する。個別定義がない統合ブランチは直接Push禁止なので、初回作成は管理者が事前に手順を調整する。
 7. 全開発者が §1-4 と §2-3 のHook導入・ログイン設定を行う。
@@ -155,7 +155,7 @@ Branch Cleanupは既存のBranch Governance Workflowとは別に適用します�
 1. 対象リポジトリの **Settings → General → Pull Requests** で **Automatically delete head branches** を無効にする。
 2. [branch-cleanup.yml](../workflow-templates/branch-cleanup.yml) を対象リポジトリの `.github/workflows/branch-cleanup.yml` として配置し、デフォルトブランチへ反映する。
 3. 初期設定の `dry_run: true` を維持する。Workflowには `contents: write` と `pull-requests: read` が必要です。既存のBranch Governance Workflowの読み取り専用権限は変更しません。
-4. テスト用リポジトリで、マージ済み作業ブランチ、保護ブランチ、デフォルトブランチ、未マージClose、Fork由来、更新済みブランチ、別のOpen PRのマージ元・マージ先として使用中のブランチを含むケースを確認する。Job Summaryで削除候補とスキップ理由を確認する。
+4. テスト用リポジトリで、マージ済み作業ブランチ、保護ブランチ、デフォルトブランチ、未マージClose、Fork由来、更新済みブランチ、別のOpen PRのマージ元・マージ先として使用中のブランチを含むケースを確認する。Job Summaryで削除候補と実行されたジョブのスキップ理由を確認する。Runner起動前に対象外と判定されたジョブはSkippedとなり、Job Summaryは出力されない。
 5. 条件とSummaryを確認し、テスト用リポジトリで十分検証した後にのみ `dry_run: false` へ変更する。
 6. 有効化後は、成功・スキップ・失敗の理由がJob Summaryへ記録されることを確認する。
 
@@ -182,7 +182,8 @@ sh <.github のパス>/hooks/pre-push "$@"
 
 ## 4. 適用後の確認チェックリスト
 
-- [ ] 共通ポリシー・ドキュメント・テストが一致している
+- [ ] 共通ポリシー・ドキュメント・生成済みRunner条件・テストが一致している
+- [ ] 対象外のPR・レビュー・未マージCloseでRunnerが起動しないことを確認した（Skipped）
 - [ ] 共通Workflowの実イベント動作をテスト用リポジトリで検証済み
 - [ ] 呼び出し用3Workflowが対象のデフォルトブランチに反映済み
 - [ ] 自動指定対象者がWrite以上を持ち、PR作成者別の自動指定が動作する

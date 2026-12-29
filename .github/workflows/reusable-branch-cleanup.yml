@@ -19,6 +19,17 @@ permissions:
 jobs:
   cleanup:
     name: Branch cleanup
+    # BEGIN GENERATED RUNNER GATE
+    if: >-
+      ${{
+        github.event_name == 'pull_request_target'
+        && github.event.action == 'closed'
+        && github.event.pull_request.merged == true
+        && github.event.pull_request.head.repo.full_name == github.repository
+        && github.event.pull_request.head.ref
+        && !contains(fromJSON('["change-requests","develop","main","staging"]'), github.event.pull_request.head.ref)
+      }}
+    # END GENERATED RUNNER GATE
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
