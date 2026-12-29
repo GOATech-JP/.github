@@ -11,19 +11,24 @@ GOATech-JPのリポジトリ別ルールを定義する。機械判定の共通�
 | 上田 | `YusoUeda` |
 | 大森 | `Minimori-Marantaro` |
 
-## デフォルトブランチ
+## 公開設定・デフォルトブランチ
 
-| リポジトリ | デフォルト |
-|---|---|
-| .github | main |
-| GOATech | main |
-| GOATech-web | develop |
-| Rendix | develop |
-| Rendix-sales | main |
-| SiteStudio | develop |
-| R3ude-web | develop |
-| Dance | main |
-| Dance-events | main |
+| リポジトリ | 公開設定 | デフォルト |
+|---|---|---|
+| .github | Public | main |
+| GOATech | Private | main |
+| GOATech-web | Private | develop |
+| Rendix | Private | develop |
+| Rendix-sales | Private | main |
+| SiteStudio | Private | develop |
+| R3ude-web | Private | develop |
+| Dance | Private | main |
+| Dance-events | Private | main |
+
+- Organization共通設定と公開プロフィールを管理する .github のみPublicとし、機密情報・認証情報・社内限定情報を置かない。
+- 会社・製品・営業・イベント管理およびWebサイトのソースコードは原則Privateとする。公開Webサイトであってもソースコードの公開を前提としない。
+- 新規リポジトリは原則Privateで作成する。例外の公開はOrganization管理者が内容・履歴・公開目的を確認し承認する。
+- 公開設定の変更前にGitHub Actions、Rulesets、GitHub Pages、デプロイ連携、アクセス権、既存の公開Fork・情報への影響を確認する。
 
 ## 個別ルール
 
@@ -63,6 +68,6 @@ PRの例外はPR作成者に対するレビュー条件の免除であり、直�
 
 ## 強制範囲
 
-本規約は公開されている .github リポジトリで管理する。PublicではRulesetsと必要なステータスチェックにより強制できるが、GitHub FreeのPrivateリポジトリでは、Git Hooksの事前拒否とActionsの違反検知を併用する運用上のルールとなる。Actionsによる失敗だけでは直接Push・マージを取り消せない。
+本規約は公開されている .github リポジトリで管理する。GitHub Freeでは .github のRulesetsと必要なステータスチェックによるサーバー側の強制が可能だが、他の8リポジトリはPrivateのため、Git Hooksの事前拒否とActionsの違反検知を併用する運用上のルールとなる。Hookの未導入・回避は可能であり、Actionsによる失敗だけでは直接Push・マージを阻止・取り消せない。必須レビューがある場合、最新headに対するレビューとチェックの成功を確認してからマージする。GOATech-webの指名承認条件も変更しない。GitHub Team等へ移行する際にPrivateのサーバー側保護を適用する。
 
 Rulesetsで直接Push例外を許す場合、同じRuleset内のPR・承認要件もbypassされ得るため、削除・更新履歴保護はbypassなしの別Rulesetに分離する。例外利用者もPR経由で変更する際は本表に従うこと。詳細は [repository-setup.md](repository-setup.md) を参照する。

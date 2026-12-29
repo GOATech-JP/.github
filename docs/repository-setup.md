@@ -5,7 +5,7 @@
 
 ## 前提
 
-- GOATech-JP/.github は Public リポジトリであり、Reusable Workflow は他リポジトリから呼び出せます。
+- GOATech-JP/.github は Public リポジトリであり、Reusable Workflow は他リポジトリから呼び出せます。他の8リポジトリはPrivateを基本とします。公開設定は [repository-policy.md](repository-policy.md#公開設定デフォルトブランチ) を参照してください。
 - 呼び出し元のリポジトリは、Actions が有効であること（Organization のポリシーで Actions が制限されていないこと）。
 - PrivateリポジトリのActionsは利用枠を消費します。対象外の場合は共通Reusable Workflowのjob条件によりRunner起動前にスキップし、必要な判定・自動指定・削除候補のみ実行します。Branch GovernanceはPR・レビュー・Push・ブランチ削除時、Reviewer AssignmentはPR作成・再開等、Branch CleanupはPRのClose時に実行されます。通常は各実行数十秒程度です。
 
@@ -29,7 +29,7 @@
 
 **注意:** Workflow Template は「新規リポジトリの作成時に選択できる雛形」であり、既存リポジトリへ自動適用されません。既存リポジトリには上記のとおりファイルを配置する必要があります。
 
-配置する Workflow は呼び出しのみの最小構成です。判定ロジックを各リポジトリへコピーしないでください。
+配置する Workflow は呼び出しのみの最小構成です。判定ロジックを各リポジトリへコピーしないでください。デフォルトブランチだけでなく、既存の各統合ブランチにも同じ3ファイルを反映してください（Pushやbase側のイベントで必要）。不要な統合ブランチは新設せず、既存の別ブランチに展開する際はアプリ本体を混ぜず、各対象ブランチをbaseにしたWorkflowのみのPRを使用します。
 
 ### 1-3. Actions の設定を確認する
 
@@ -40,9 +40,9 @@
 
 #### Publicリポジトリのイベントポリシー
 
-GitHubはPublicリポジトリの `pull_request_target` を既定でブロックする。GOATech-JP/.github と GOATech-JP/GOATech-web では、Reviewer AssignmentとBranch Cleanupを起動するため、管理者がActionsのイベントポリシーを設定する必要がある。
+GitHubはPublicリポジトリの `pull_request_target` を既定でブロックする。現在PublicのGOATech-JP/.github では、Reviewer AssignmentとBranch Cleanupを起動するため、管理者がActionsのイベントポリシーを設定する必要がある。
 
-- 対象リポジトリの **Settings → Actions → Policies**（組織レベルの場合は対象2リポジトリだけを選択）。
+- 対象リポジトリの **Settings → Actions → Policies**（組織レベルの場合は現在Publicの .github のみに対象を絞る）。
 - ポリシー名: `trusted-metadata-workflows`、Enforcement: Active。
 - 対象Workflowを次の2ファイルのみに限定する。
   - `.github/workflows/review-assignment.yml`
@@ -78,20 +78,18 @@ sh <.github のパス>/scripts/setup-hooks.sh
 
 ### 1-5. Public リポジトリで Rulesets を併用する場合
 
-Publicリポジトリ（.github / GOATech-web）では、GitHub上のSettings → Rules → Rulesetsにて、次を確認・設定します。
+現時点でPublicの .github では、GitHub上のSettings → Rules → Rulesetsにて、次を確認・設定します。
 
 1. 統合ブランチの削除・非Fast-forward更新を禁止するRulesetを用意する。直接Push許可者もbypassしない設定とする。
 2. .github mainのPRルールは、藤城のみ直接Push可能となる最小範囲のbypassを設定する。藤城が作成したPRはレビュアー指定・承認を任意とし、それ以外のPRは1名以上の指定と承認を必須とする。藤城以外のPRを藤城がbypassでマージできる場合も、必須レビュー条件を確認する。
-3. GOATech-web mainは直接Pushを許可しない。1名以上のネイティブ承認を設定し、作成者別の指名承認要件はBranch Governanceの成功を必須チェックにすることで補う。
-4. GOATech-web developは藤城・山田のみ直接Push可能な設定を検討する。レビューは任意のため、直接更新制限とPRの運用が干渉しないことを確認する。必要なPRマージまで禁止する構成にはしない。
-5. 最初に対象Workflowが正常動作しstatus checkの名称が確定したことを確認する。その後、管理者が必須化する。旧Rulesetとの競合・広すぎるbypassを確認し、想定外のロックアウトを避ける。
+3. 承認済みPRの更新時は承認の失効を確認する。最初にWorkflowが正常動作しstatus checkの名称が確定したことを確認してから、必要なチェックを管理者が必須化する。旧Rulesetとの競合・広すぎるbypassを確認し、想定外のロックアウトを避ける。
 
-PrivateリポジトリではGitHub Freeの制約に従い、HookとActionsで運用する。Rulesetsの有効化、アクセス権の変更は管理者が別途実施する。
+PrivateリポジトリではGitHub Freeの制約に従い、HookとActionsで運用する。GOATech-webもPrivate化後は同様であり、既存Rulesetsが強制されることを前提にしない。GOATech-web mainの指名承認要件は維持し、人間がBranch Governanceの成功を確認してからマージする。GitHub Team等への移行時はPrivateにもRulesetsと必要なチェックを適用し、個別ルールに沿ったbypass範囲を確認する。アクセス権・Rulesetsの変更は管理者が別途実施する。
 
 ## 2. 新規リポジトリ作成時の手順
 
 1. [repository-naming.md](repository-naming.md) を参照し、正式名称、用途、接尾辞、リポジトリ分割方針を確認する。
-2. 命名規則に従ってリポジトリ名を決定し、GitHub で新規リポジトリを作成する。
+2. 命名規則に従ってリポジトリ名を決定し、GitHub で新規リポジトリを原則Privateで作成する。
 3. デフォルトブランチ方針（§2-2）を確認し、リポジトリ作成時に適切なブランチを選択する。
 4. リポジトリ別ルールを決定し、共通ポリシー・規約・生成済みRunner条件・テストを同時更新する（`python3 scripts/branch-governance/generate_runner_gates.py`）。
 5. §1-2に従って各Workflowを配置する。
@@ -200,7 +198,8 @@ sh <.github のパス>/hooks/pre-push "$@"
 - [ ] 共通ポリシー・ドキュメント・生成済みRunner条件・テストが一致している
 - [ ] 対象外のPR・レビュー・未マージCloseでRunnerが起動しないことを確認した（Skipped）
 - [ ] 共通Workflowの実イベント動作をテスト用リポジトリで検証済み
-- [ ] 呼び出し用3Workflowが対象のデフォルトブランチに反映済み
+- [ ] 呼び出し用3Workflowが対象のデフォルトブランチとすべての既存統合ブランチに反映済み
+- [ ] 公開設定・アクセス権・外部デプロイ連携を確認済み
 - [ ] 自動指定対象者がWrite以上を持ち、PR作成者別の自動指定が動作する
 - [ ] レビュアー指定・承認の不足、旧headの承認、免除、GOATech-web mainの両名承認などが正しく判定される
 - [ ] 各開発者が最新Hookを導入し、ログイン名を設定した
