@@ -235,11 +235,32 @@ def classify_push_commits(api, event, branch, repository, policy=None):
         commit_ids.append(after)
 
     not_via_pr = []
+    verified_merge_prs = set()
     for sha in commit_ids:
         prs = api.get_all(f"commits/{sha}/pulls")
-        matched = any(pr.get("merged_at") and (pr.get("base") or {}).get("ref") == branch for pr in prs)
-        if not matched:
+        merged_to_branch = [
+            pr for pr in prs
+            if pr.get("merged_at") and (pr.get("base") or {}).get("ref") == branch
+        ]
+        if not merged_to_branch:
             not_via_pr.append(sha)
+        for pr in merged_to_branch:
+            number = pr.get("number")
+            if pr.get("merge_commit_sha") == sha and type(number) is int and number > 0:
+                verified_merge_prs.add(number)
+
+    # A commit reused in PRs to multiple branches can be associated only with
+    # the first merged PR by GitHub's commit-to-PR endpoint. Use the exact
+    # merge commit in this push as evidence, then check explicit PR membership.
+    # Never excuse an unrelated commit or a PR to a different branch.
+    if not_via_pr and verified_merge_prs:
+        included = set()
+        for number in sorted(verified_merge_prs):
+            included.update(
+                c["sha"] for c in api.get_all(f"pulls/{number}/commits")
+                if isinstance(c, dict) and isinstance(c.get("sha"), str)
+            )
+        not_via_pr = [sha for sha in not_via_pr if sha not in included]
     if not_via_pr:
         return Finding("violation", branch, "直接Push",
                        "許可された直接Pushまたはマージ済みPRと確認できないコミットがあります: "
