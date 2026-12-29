@@ -169,8 +169,8 @@ Branch Cleanupは既存のBranch Governance Workflowとは別に適用します�
 2. [branch-cleanup.yml](../workflow-templates/branch-cleanup.yml) を対象リポジトリの `.github/workflows/branch-cleanup.yml` として配置し、デフォルトブランチへ反映する。
 3. 初期設定の `dry_run: true` を維持する。Workflowには `contents: write` と `pull-requests: read` が必要です。既存のBranch Governance Workflowの読み取り専用権限は変更しません。
 4. テスト用リポジトリで、マージ済み作業ブランチ、保護ブランチ、デフォルトブランチ、未マージClose、Fork由来、更新済みブランチ、別のOpen PRのマージ元・マージ先として使用中のブランチを含むケースを確認する。Job Summaryで削除候補と実行されたジョブのスキップ理由を確認する。Runner起動前に対象外と判定されたジョブはSkippedとなり、Job Summaryは出力されない。
-5. 条件とSummaryを確認し、テスト用リポジトリで十分検証した後にのみ `dry_run: false` へ変更する。
-6. 有効化後は、成功・スキップ・失敗の理由がJob Summaryへ記録されることを確認する。
+5. 条件とSummaryを確認し、テスト用リポジトリで十分検証した後にのみ、既存の各統合ブランチにある呼び出し元の `dry_run: false` をPRで反映する。共通Reusable Workflowの既定値と新規導入用テンプレートは `true` のままにする。複数の統合ブランチ間で別々に同じコミットを作るより、mainの変更を安全に取り込める場合はmainからdevelopへマージコミットで同期する。
+6. 有効化後は、通常のPRマージに伴って成功・スキップ・失敗の理由がJob Summaryへ記録されることを確認する。過去にマージされたブランチを一括削除しない。緊急停止時は該当する呼び出し元を `dry_run: true` に戻す。統合ブランチ・デフォルトブランチの保護とGitHub標準の自動削除無効化は維持する。
 
 テンプレートは`pull_request_target`のCloseイベントを使います。権限の強いイベントであるため、呼び出しWorkflowとReusable Workflowは信頼済みコードのみを実行し、PR側のコードをcheckout・実行しない構成を維持してください。Git削除エラーや判定不能の場合は削除せず、理由をSummaryへ記録します。
 
