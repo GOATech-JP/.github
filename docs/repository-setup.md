@@ -185,13 +185,15 @@ Branch Cleanupは既存のBranch Governance Workflowとは別に適用します�
 
 ### `core.hooksPath` を使う場合（Husky 等）
 
-`setup-hooks` は自動導入せず終了します。Husky 等の `pre-push` から、次を呼び出してください（標準入力はそのまま渡すこと）。
+Husky v9（`core.hooksPath=.husky/_`）では、組織共通の連携Hookを対象リポジトリの `.husky/pre-push` にGit管理下で配置します。`.husky/_` はHuskyが再生成するため変更しません。
 
-```sh
-sh <.github のパス>/hooks/pre-push "$@"
-```
-
-これは手動の連携作業です。連携後は、§5 の動作確認を必ず行ってください。
+- 既存のpre-push処理がない場合は [hooks/husky-pre-push](../hooks/husky-pre-push) を使用します。
+- GOATech-webのようにGit LFSのpre-pushがある場合は [hooks/husky-pre-push-lfs](../hooks/husky-pre-push-lfs) を使用し、標準入力を両処理に渡します。その他の既存処理がある場合は別途確認して統合してください。
+- `setup-hooks` はGit共通ディレクトリの `goatech-governance/` に共通Hookとポリシーを配置します。通常Hookの導入時にも同じ配置先にコピーします。グローバル設定・Huskyファイルは変更しません。
+- Husky有効時に現在のブランチが連携Hookを含まない場合は、中止（終了コード2）を表示します。連携Hookを含むブランチを取り込み、再実行してください。worktreeは共通配置先とローカルGit設定を共有しますが、各worktreeのブランチに連携Hookが必要です。
+- 連携Hookは共通Hookが未導入の場合に警告します。その場合は従来のHook処理（Git LFS等）を継続するため、ブランチルールのローカル判定は未適用です。全メンバーが導入を完了し、実行結果を確認してください。
+- Husky以外の `core.hooksPath` が設定されている場合は中止します。既存設定を削除・上書きせず管理者と調整してください。
+- 連携後は、§5 の動作確認を必ず行ってください。
 
 ## 4. 適用後の確認チェックリスト
 

@@ -1,0 +1,15 @@
+# GOATECH_HUSKY_PRE_PUSH
+# Husky v9: 共通ポリシーをGit共通ディレクトリから使用する。
+common_dir=$(git rev-parse --path-format=absolute --git-common-dir) || exit 1
+governance_hook="$common_dir/goatech-governance/pre-push"
+# pre-pushのref情報は共通Hookと既存のGit LFS処理に同じ内容を渡す。
+input_file=$(mktemp) || exit 1
+trap 'rm -f "$input_file"' EXIT
+trap 'exit 1' HUP INT TERM
+cat > "$input_file" || exit 1
+if [ -f "$governance_hook" ]; then
+    sh "$governance_hook" "$@" < "$input_file" || exit $?
+else
+    printf '%s\n' '[GOATech] 共通Hookが未導入です。.github の setup-hooks を実行してください。' >&2
+fi
+git lfs pre-push "$@" < "$input_file"
