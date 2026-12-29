@@ -16,7 +16,7 @@ The following settings are managed centrally in this repository.
 ## Documents
 
 - [CONTRIBUTING.md](CONTRIBUTING.md) — 共通の開発規約（ブランチ・PR・違反時の対応）
-- [docs/repository-policy.md](docs/repository-policy.md) — リポジトリごとの直接Push、レビュー、レビュアー自動指定、デフォルトブランチ
+- [docs/repository-policy.md](docs/repository-policy.md) — リポジトリごとの公開設定、直接Push、レビュー、レビュアー自動指定、デフォルトブランチ
 - [docs/branch-governance.md](docs/branch-governance.md) — ブランチ管理ルールの詳細、判定仕様、制約、メンテナンス
 - [docs/repository-naming.md](docs/repository-naming.md) — Organization共通のリポジトリ命名規則とリネーム時の確認事項
 - [docs/repository-setup.md](docs/repository-setup.md) — 既存・新規リポジトリへの適用手順と確認方法

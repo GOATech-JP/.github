@@ -62,10 +62,10 @@ Publicリポジトリでは既定のActionsイベントポリシーで `pull_req
 
 ## 6. GitHub Freeの制約・Rulesets
 
-- PrivateではActions・Hook・運用で違反を検知し、管理者が対応する。Actionsが利用制限中の場合は自動指定や違反検知が停止するため、手動確認する。
+- .github以外はPrivateとする。PrivateではActions・Hook・運用で違反を検知し、管理者が対応する。Actionsが利用制限中の場合は自動指定や違反検知が停止するため、手動確認する。
 - Publicでは削除・非Fast-forward Push禁止を例外なしで保護する。PR・直接PushのRulesetとは分離する。
 - 直接Pushを許可するユーザーのbypassは、専用の最小範囲のチーム等で設定し、広いロールを無条件に許可しない。bypassによりPR承認も回避できる場合があるため、PRを利用する際は本規約を遵守する。
-- GOATech-web mainの作成者別・指名承認要件は、動作確認後にBranch Governanceのstatus checkを必須化して補う。ネイティブのレビュー人数は最低1名を基準とする。
+- GOATech-webはPrivateのため、mainの作成者別・指名承認要件はBranch Governanceと手動のマージ前確認で運用する。GitHub Team等で強制可能になった際は、ネイティブのレビュー人数を最低1名とし、Branch Governanceのstatus checkを必須化して指名承認を補う。
 - GitHub Team移行時はPrivateも強制可能な設定へ移行し、ルールの整合性と例外範囲を確認する。
 
 ## 7. メンテナンス
