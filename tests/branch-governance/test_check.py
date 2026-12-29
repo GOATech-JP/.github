@@ -245,6 +245,52 @@ class PushTests(unittest.TestCase):
         api=FakeAPI(prs={f"commits/{OLD}/pulls":[summary]})
         self.assertTrue(violations(check.check_push(api,push("main",OTHER,commits=[{"id":OLD},{"id":SHA}]),full("Rendix"))))
 
+    def test_shared_sha_in_exact_target_merge_pr(self):
+        earlier = {"number": 362, "merged_at": "now", "base": {"ref": "main"}}
+        target = {"number": 363, "merged_at": "now", "base": {"ref": "staging"},
+                  "merge_commit_sha": SHA}
+        api = FakeAPI(prs={f"commits/{OLD}/pulls": [earlier],
+                           f"commits/{SHA}/pulls": [target],
+                           "pulls/363/commits": [{"sha": OLD}]})
+        event = push("staging", OTHER, commits=[{"id": OLD}, {"id": SHA}])
+        self.assertFalse(violations(check.check_push(api, event, full("Rendix"))))
+        self.assertIn("pulls/363/commits", api.calls)
+
+    def test_shared_sha_fallback_rejects_unrelated_commit(self):
+        extra = "c" * 40
+        target = {"number": 363, "merged_at": "now", "base": {"ref": "staging"},
+                  "merge_commit_sha": SHA}
+        api = FakeAPI(prs={f"commits/{SHA}/pulls": [target],
+                           "pulls/363/commits": [{"sha": OLD}]})
+        event = push("staging", OTHER, commits=[{"id": OLD}, {"id": extra}, {"id": SHA}])
+        result = violations(check.check_push(api, event, full("Rendix")))
+        self.assertEqual(len(result), 1)
+        self.assertIn(extra[:7], result[0].message)
+        self.assertNotIn(OLD[:7], result[0].message)
+
+    def test_shared_sha_fallback_requires_exact_target_merged_commit(self):
+        target = {"number": 363, "merged_at": "now", "base": {"ref": "staging"},
+                  "merge_commit_sha": SHA}
+        for summary in (target | {"base": {"ref": "main"}},
+                        target | {"merged_at": None},
+                        target | {"merge_commit_sha": "c" * 40},
+                        target | {"number": None}):
+            with self.subTest(summary=summary):
+                api = FakeAPI(prs={f"commits/{SHA}/pulls": [summary],
+                                   "pulls/363/commits": [{"sha": OLD}]})
+                event = push("staging", OTHER, commits=[{"id": OLD}, {"id": SHA}])
+                self.assertTrue(violations(check.check_push(api, event, full("Rendix"))))
+                self.assertNotIn("pulls/363/commits", api.calls)
+
+    def test_no_extra_calls_when_all_commits_already_associated(self):
+        target = {"number": 363, "merged_at": "now", "base": {"ref": "staging"},
+                  "merge_commit_sha": SHA}
+        api = FakeAPI(prs={f"commits/{SHA}/pulls": [target],
+                           f"commits/{OLD}/pulls": [target]})
+        event = push("staging", OTHER, commits=[{"id": OLD}, {"id": SHA}])
+        self.assertFalse(violations(check.check_push(api, event, full("Rendix"))))
+        self.assertEqual(api.calls, [f"commits/{OLD}/pulls", f"commits/{SHA}/pulls"])
+
     def test_truncated_marks_uncertainty(self):
         summary={"merged_at":"now","base":{"ref":"main"}}
         api=FakeAPI(prs={f"commits/{SHA}/pulls":[summary]})
